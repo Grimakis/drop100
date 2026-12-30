@@ -69,7 +69,10 @@ write(20,4,' '*16)
 write(21,4,' '*16)
 write(24,4,'DOCK  07')
 write(24,62,'SPEAKER  ON ')
-data = dict(panel=b'\x1bd\x1bQ\x1bU\x1bV'+layout.compile_screen(screen),
+# Normal A-Type gravity in frames per row. See docs/playable.md.
+frames = (53, 49, 45, 41, 37, 33, 28, 22, 17, 11, 10, 9, 8, 7, 6, 6, 5, 5, 4, 4, 3)
+rates = bytes(round(n * 256 / 59.73) for n in frames)
+data = dict(rates=rates, panel=b'\x1bd\x1bQ\x1bU\x1bV'+layout.compile_screen(screen),
             goodbye=b'\x1bW\x1bq\x1bE\x1bU\x1bP',
             shapes=points, previews=previews, tiles=tiles,
             initial=b'000000', intro=layout.pos(20,4)+b'\x1bp SPACE TO START \x1bq',

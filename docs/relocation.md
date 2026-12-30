@@ -16,7 +16,7 @@ Three approaches informed the prototype.
 
 The 798-byte DROP.BA uses the [137-byte setup routine](../src/unpack.asm) in its first quoted literal. It accesses the literals relative to the current program start, compares all 111 hook bytes, then copies the [73-byte decoder](../src/decode.asm) into a 74-byte integer array and relocates six internal addresses. The second literal holds the expected bytes, decoder and fixup list with a constant bias to avoid BASIC delimiters. Use the tokenized file as built. Reformatting or editing the BASIC program can invalidate the entry address.
 
-BASIC reads CARGO.DO sequentially with LINE INPUT. Each of 17 records carries up to 166 native bytes in 194 encoded bytes. Values 35–236 represent one literal byte after subtracting 97 modulo 256. Code 237 ends the record. Code 238 introduces a literal with bit 7 toggled before subtraction. Codes 239–254 add the destination page to a four-bit offset. The 392 marked bytes are the high bytes of internal addresses. Numeric ROM and I/O references stay fixed. Page alignment preserves low-byte indexing. Keep CARGO.DO intact as binary data.
+BASIC reads CARGO.DO sequentially with LINE INPUT. Each of 17 records carries up to 166 native bytes in 194 encoded bytes. Values 35–236 represent one literal byte after subtracting 97 modulo 256. Code 237 ends the record. Code 238 introduces a literal with bit 7 toggled before subtraction. Codes 239–254 add the destination page to a four-bit offset. The 389 marked bytes are the high bytes of internal addresses. Numeric ROM and I/O references stay fixed. Page alignment preserves low-byte indexing. Keep CARGO.DO intact as binary data.
 
 The loader verifies record lengths and checks that G starts exactly 82 bytes after the saved D address before each decode. D and G are adjacent and move together when a scalar is created. The generator bounds the last write even if a corrupt record emits all 194 bytes. The decoder tracks a running byte sum and a sum of those sums, each modulo 256. BASIC checks the pair against a build-time constant before calling the game. This catches common errors, with possible collisions. Use a trusted disk image. The file closes before gameplay.
 
@@ -43,13 +43,13 @@ The compact disk build reuses two pages across startup and gameplay. The [panel 
 
 | Offset from the first aligned page in G% | Use |
 |---|---|
-| 0000–08F3 | Code and tables retained throughout play |
-| 08F4–0AFB | Startup only, panel routine and terminated data |
+| 0000–08F1 | Code and tables retained throughout play |
+| 08F2–0AF9 | Startup only, panel routine and terminated data |
 | 0900–09E3 | Desired board, 228 bytes |
 | 0A00–0AE3 | Rendered board, 228 bytes |
 | 0B00–0B40 | State, 65 bytes |
 
-The native image occupies 2,812 bytes on arrival. The shared region means the 2,881-byte native footprint already includes its two rendering buffers and state. The loader computes the next page boundary from the decoder array address plus its 74 bytes and the next 8-byte array header. It dimensions G to the smallest even size covering that alignment gap and the native footprint. The build checks all 256 possible alignments.
+The native image occupies 2,810 bytes on arrival. The shared region means the 2,881-byte native footprint already includes its two rendering buffers and state. The loader computes the next page boundary from the decoder array address plus its 74 bytes and the next 8-byte array header. It dimensions G to the smallest even size covering that alignment gap and the native footprint. The build checks all 256 possible alignments.
 
 | Allocation in bytes | Fresh disk launch | Largest alignment cost |
 |---|---:|---:|
@@ -78,7 +78,7 @@ The build compared all 89 possible page origins from 8000h through D800h with in
 | Disk RUN with existing DROP at C000 | C000 | 8A00 | 9540 |
 | RAM RUN with existing DROP at C000 | BB53 | 8600 | 9140 |
 
-The tests capture the relocated bytes before panel drawing, compare the complete title framebuffer against the fixed CO and exercise all 28 orientations, occupied cells, 200 randomized compactions, all 100 levels and one to four simultaneous dispatches on stock clones.
+The tests capture the relocated bytes before panel drawing, compare the complete title framebuffer against the fixed CO and exercise all 28 orientations, occupied cells, 200 randomized compactions, all 21 levels and one to four simultaneous dispatches on stock clones.
 
 The two occupied fixtures use different amounts of RAM file storage. They seed the entire reservation through E396h with a pattern and the fixed M3 body, then compare it byte for byte. Each runs twice, checks the native image, exercises movement, rotation and hard drop, compares the DVI character plane with game state and verifies the score. Tests check HIMEM, monitored hooks, display dimensions, array release, disk contents and saved BASIC, NOTES.DO and TOOL.CO files. The disk case starts with an unrelated DROP.BA selected in RAM, and the named RAM case includes KEEP.BA and a disposable draft. Both runs must return the BASIC allocation pointer to its initial address. After MENU the directory must point at the correct text and machine-language data. File contents survive even when addresses change.
 

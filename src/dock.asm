@@ -94,22 +94,19 @@ shipment:
     LXI H,quota
     DCR M
     JNZ counted
-    MVI M,5
-    ; Decrease the interval by 3, 2, then 1 tick per promotion.
-    ; Check the old level so 25, 50 and 100 land on 112, 62 and 12.
+    MVI M,10
+    ; Count rows individually so multi-row clears carry past a threshold.
     LXI H,level
     MOV A,M
-    CPI 100
+    CPI 20
     JZ counted
     INR M
-    LXI H,speed
-    DCR M
-    CPI 50
-    JNC counted
-    DCR M
-    CPI 25
-    JNC counted
-    DCR M
+    MOV E,M
+    MVI D,0
+    LXI H,rates
+    DAD D
+    MOV A,M
+    STA speed
 counted:
     DCR B
     JNZ shipment
@@ -161,17 +158,7 @@ instruments:
     CALL stream
     LXI H,levelpos
     CALL stream
-    ; Always repaint three digits, including on a restart from 100.
     LDA level
-    MOV C,A
-    CPI 100
-    MVI A,48
-    JC hundreds
-    INR A
-    MVI C,0
-hundreds:
-    CALL put
-    MOV A,C
     CALL number
     LXI H,chainpos
     CALL stream

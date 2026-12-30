@@ -2,7 +2,7 @@
 
 Use this build when the usual 49152 address is occupied. The game runs below the **existing** HIMEM. A 798-byte BASIC launcher streams the game from disk into temporary memory. The compact build preserves the [fixed build](../m3/README.md) controls and rules.
 
-Every five cleared rows advance you one level. Level 100 begins at 495 rows. The game continues at top speed until the bay fills.
+Start at level 00 and advance one level every ten cleared rows. Level 20 begins at 200 rows. The game continues at top speed until the bay fills.
 
 ## Play from disk
 

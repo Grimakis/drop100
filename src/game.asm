@@ -110,11 +110,10 @@ newgame:
     LXI D,lines
     MVI B,3
     CALL copy
-    MVI A,1
-    STA level
-    MVI A,5
+    ; The zero pass from count already reset level to 00.
+    MVI A,10
     STA quota
-    MVI A,184
+    LDA rates
     STA speed
     LXI H,runmsg
     CALL stream

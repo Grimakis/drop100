@@ -281,37 +281,43 @@ fn check_board(m: &Machine, a: &Map) {
 // further clears after the cap. Check the actual DVI digits at every level.
 fn progression(base: &Machine, a: &Map) {
     let mut m = base.clone();
-    for rows in 0..=505u16 {
+    for rows in 0..=210u16 {
         if rows != 0 {
             write(&mut m, a["removed"], &[1]);
             call(&mut m, a["account"]);
         }
-        let level = (1 + rows / 5).min(100) as u8;
-        let ticks = match level {
-            1..=25 => 112 + (25 - level) * 3,
-            26..=50 => 62 + (50 - level) * 2,
-            _ => 12 + (100 - level),
-        };
+        let level = (rows / 10).min(20) as u8;
+        let ticks = [
+            227, 210, 193, 176, 159, 141, 120, 94, 73, 47, 43, 39, 34, 30, 26, 26, 21, 21, 17, 17,
+            13,
+        ][level as usize];
         assert_eq!(m.peek_memory(a["level"]), level);
         assert_eq!(m.peek_memory(a["speed"]), ticks);
-        assert_eq!(m.peek_memory(a["quota"]), 5 - (rows % 5) as u8);
-        if rows % 5 == 0 {
+        assert_eq!(m.peek_memory(a["quota"]), 10 - (rows % 10) as u8);
+        if rows % 10 == 0 {
             call(&mut m, a["timer"]);
             assert_eq!(m.peek_memory(a["gravity"]), ticks);
             call(&mut m, a["instruments"]);
             call(&mut m, a["fence"]);
             assert_eq!(
-                &m.dvi().unwrap().text()[1212..1215],
-                format!("{level:03}").as_bytes()
+                &m.dvi().unwrap().text()[1212..1214],
+                format!("{level:02}").as_bytes()
             );
         }
     }
+    let mut crossing = base.clone();
+    for n in [4, 4, 4] {
+        dispatch(&mut crossing, a, n);
+    }
+    assert_eq!(crossing.peek_memory(a["level"]), 1);
+    assert_eq!(crossing.peek_memory(a["quota"]), 8);
+    assert_eq!(crossing.peek_memory(a["speed"]), 210);
     debug::set_pc(&mut m, a["newgame"]);
     advance(&mut m, 250);
-    assert_eq!(m.peek_memory(a["speed"]), 184);
-    assert_eq!(m.peek_memory(a["level"]), 1);
-    assert_eq!(&m.dvi().unwrap().text()[1212..1215], b"001");
-    println!("100 gravity levels, CRT digits, cap and restart OK");
+    assert_eq!(m.peek_memory(a["speed"]), 227);
+    assert_eq!(m.peek_memory(a["level"]), 0);
+    assert_eq!(&m.dvi().unwrap().text()[1212..1214], b"00");
+    println!("21 gravity levels, CRT digits, cap and restart OK");
 }
 
 fn routines(base: &Machine, a: &Map) {
@@ -466,9 +472,9 @@ fn verify(mut m: Machine, a: &Map, model: &str) {
     dispatch(&mut m, a, 4);
     dispatch(&mut m, a, 1);
     assert_eq!(get(&m, a["score"], 6), b"001770");
-    assert_eq!(m.peek_memory(a["level"]), 2);
+    assert_eq!(m.peek_memory(a["level"]), 0);
     assert_eq!(m.peek_memory(a["chain"]), 2);
-    assert_eq!(m.peek_memory(a["speed"]), 181);
+    assert_eq!(m.peek_memory(a["speed"]), 227);
     m = base.clone();
     tap(&mut m, 1 | 4 | 8); // A + W + S
     assert_eq!(m.peek_memory(a["sound"]), 1);
@@ -493,7 +499,7 @@ fn verify(mut m: Machine, a: &Map, model: &str) {
     tap(&mut m, 64);
     assert_eq!(paused, get(&m, a["x"], 3));
     tap(&mut m, 128);
-    advance(&mut m, 800);
+    advance(&mut m, 950);
     assert!(m.peek_memory(a["y"]) > paused[1]);
     tap(&mut m, 256);
     assert_eq!(m.peek_memory(a["sound"]), 0);
