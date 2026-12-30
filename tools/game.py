@@ -29,7 +29,7 @@ labels['lines1'] = labels['lines'] + 2
 # box's top left, with horizontal wall kicks handled by the 8085.
 shapes = ['####', '##/##', '.#./###', '#../###', '..#/###', '.##/##.', '##./.##']
 # I, O, T, J, L, S, Z. One M17 code per load, repeated twice per cell.
-tiles = bytes([0xff, ord('#'), ord('X'), 0xe5, 0x9d, 0xef, 0x84])
+tiles = bytes([0xff, ord('#'), ord('X'), 0xe5, 0xeb, 0xef, 0x84])
 assert len(set(tiles)) == len(shapes)
 points = bytearray()
 previews = bytearray()
