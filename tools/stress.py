@@ -15,7 +15,7 @@ assert s.count('CYCLES_PER_FIELD < 4_096')==1
 board.write_text(s.replace('CYCLES_PER_FIELD < 4_096','CYCLES_PER_FIELD < 51_200'))
 (tmp/'Cargo.toml').write_text(Path('Cargo.toml').read_text().replace('../rust-m100-core/','')+"""
 [[bin]]
-name="sensitivity"
+name="drop100-lab"
 path="../../src/main.rs"
 
 [workspace]

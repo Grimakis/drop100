@@ -1,12 +1,32 @@
 # DROP100  /  Central Freight
 
-M0 and M1 review build for the stock Tandy Disk/Video Interface. The Model 100 runs native 8085 code. An offset five-crate pallet traverses the bay and turns every fifth frame. The controls, scores, clock and stacked cargo are design samples. This is an automatic benchmark, with no playable game or disk installer yet.
+## Play the M3 build
+
+Open [Play.command](Play.command) from Finder in this workspace, or run `make play`. Press **Space** to start. This launches a fresh Model 100 and DVI in the local emulator. The Mac window sends keys and displays the guest framebuffer. The entire game runs on the emulated 8085.
+
+[Player guide and disk instructions](releases/m3/README.md) · [DROP.CO](releases/m3/DROP.CO) · [Drive 1 data disk](releases/m3/DROP.DAT) · [M2/M3 test results](docs/playable.md)
+
+![Dock gameplay captured on the Model 100 and DVI emulator](docs/game.png)
+
+The seven tetrominoes arrive in shuffled bags. Fill a 12-crate row to dispatch it. Each placement scores 10 points. Multiple rows and consecutive dispatches earn bonuses. The shift best lasts until you exit.
+
+| Keys | Action |
+|---|---|
+| Left / Right | Shift, hold to repeat |
+| Z / X or Up | Rotate counterclockwise / clockwise |
+| Down / Space | Lower / place instantly |
+| P / S | Pause or resume / toggle game clicks |
+| Q then Y or N | Quit or cancel |
+
+## Earlier M0 and M1 experiment
+
+The five-crate animation below is the original scripted performance probe. The playable build above replaces that trajectory with seven four-crate shapes and real keyboard controls.
 
 [Watch the firmware capture](docs/motion.png) · [Native probe](lab/PROBE.CO) · [Technical log](docs/research.md) · [Measurement method](docs/bench.md)
 
 ![Firmware capture at frame 18](docs/capture.png)
 
-## Review recommendation
+### Layout study
 
 Use **Dock**, a central 12 × 19 bay with two character positions per crate. The solid EFh pair has the same ink coverage as two reversed spaces. It leaves the attribute state alone. FFh stipple and bracket pairs distinguish stored cargo. Keep the edge rows decorative until a CRT overscan check.
 
@@ -18,7 +38,7 @@ Use **Dock**, a central 12 × 19 bay with two character positions per crate. The
 
 [M17 active bank](docs/m17-0.png) · [Alternate bank](docs/m17-1.png). Each hex label identifies one normal and one inverted image. The labels also use M17.
 
-## Measured in emulation
+### Probe measurements
 
 | Run | Mean updates/s | Median movement to readback | Slowest movement to readback |
 |---|---:|---:|---:|
@@ -30,7 +50,7 @@ Each run checks 84 complete rasters and 84 byte streams, both widths with all ex
 
 ## Reproduce on macOS
 
-Run from this directory with Make, Python 3.10+ and Rust with edition 2024 and let-chain support. Tested with Python 3.14.4 and Cargo 1.95.0. Python uses the standard library. Cargo.lock pins cell80-z80. Cargo may need network access on its first run.
+The Mac launcher uses Swift, AppKit and AudioToolbox. Run from this directory with Make, Python 3.10+ and Rust with edition 2024 and let-chain support. Tested with Python 3.14.4 and Cargo 1.95.0. Python uses the standard library. Cargo.lock pins cell80-z80. Cargo may need network access on its first run.
 
 Keep these local dependencies next to drop100. The build does not fetch ROMs.
 
@@ -42,6 +62,9 @@ Keep these local dependencies next to drop100. The build does not fetch ROMs.
 | VirtualT | ROMs/M100rom.bin and ROMs/M102rom.bin |
 
 ```sh
+make play
+make game
+make disk
 make graphics
 make probe
 make test
@@ -50,4 +73,4 @@ cmp build/PROBE.CO lab/PROBE.CO
 
 Use `python3 tools/crt.py "/path/to/M17 CG.bin"` for the standalone contact sheets. The test runner uses a fresh emulated 32 KiB machine per run. It types BASIC commands, checks HIMEM, loads the CO body into reserved emulator RAM and types CALL. No physical or saved RAM image is opened. The stock disk remains in memory. The alternate timing experiment copies four Rust source trees into ignored build storage and changes only its local copy of one status-bit expression.
 
-**Do not install this probe over a live RAM configuration.** Its C000h origin is specific to the disposable test setup. There is no on-device memory ownership check or resident-extension detection. See the [memory map and test procedure](docs/bench.md) before any bench work. The release decision, gameplay, persistent storage, LCD, sound, MENU launcher, disk and HFE packaging remain beyond M1.
+**Do not install this probe over a live RAM configuration.** Its C000h origin is specific to the disposable test setup. There is no on-device memory ownership check or resident-extension detection. See the [memory map and test procedure](docs/bench.md) before any bench work. The M3 executable has separate [launch requirements](releases/m3/README.md).
