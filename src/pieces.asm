@@ -11,7 +11,7 @@ refill:
     INR A
     CPI 7
     JNZ refill
-    STA count
+    ; The selected count is stored after the draw.
 pick:
     MOV B,A
     MVI C,252
@@ -65,45 +65,65 @@ rngnext:
     POP B
     RET
 
+; A hold is consumed until the next lock. Only an empty slot draws.
+hold:
+    LXI H,used
+    MOV A,M
+    ORA A
+    JNZ loop
+    INR M
+    DCX H
+    LDA piece
+    MOV B,M
+    MOV M,A
+    MOV A,B
+    CPI 7
+    JZ spawn
+    STA piece
+    JMP resetpose
 spawn:
     LDA upcoming
     STA piece
     CALL draw
     STA upcoming
-    MVI A,4
-    STA tx
+resetpose:
+    LXI H,4
+    SHLD tx
     XRA A
-    STA ty
     STA tr
     CALL attempt
     JC overflow
     ; A drop pressed before the new piece is visible belongs to the old load.
-    LDA edge
+    LXI H,edge
+    MOV A,M
     ANI 251
-    STA edge
+    MOV M,A
+    MVI A,32
+    STA dropguard
     CALL paint
     CALL instruments
     CALL timer
-    MVI A,11
-    STA soft
     JMP loop
 overflow:
     CALL render
     CALL instruments
-    MVI A,3
-    STA mode
-    LXI H,lost
-    CALL stream
     CALL flush
-    JMP loop
+    XRA A
+    STA effect
+    ; One unit per tick doubles the normal note values for the coda.
+    INR L   ; flush returned HL=0
+    SHLD tempo
+    MVI A,225
+    STA note
+    MVI A,3
+    JMP setmode
 lateral:
     LDA events
-    ANI 48
+    ANI 80
     JNZ first
     LDA held
-    ANI 48
+    ANI 80
     JNZ heldmove
-    XRA A
     STA repeat
     RET
 heldmove:
@@ -119,24 +139,18 @@ first:
 slide:
     STA repeat
     MOV A,B
-    CPI 48
+    CPI 80
     RZ
     CALL prepare
     MOV A,B
-    CPI 16
-    LDA x
-    JZ left
-    INR A
-    JMP slideto
-left:
-    DCR A
+    ; A = 16 or 64. Carry selects a signed step of -1 or +1.
+    CPI 64
+    SBB A
+    ORI 1
+    LXI H,x
+    ADD M
 slideto:
     STA tx
-    JMP attempt
-down:
-    CALL prepare
-    LXI H,ty
-    INR M
     JMP attempt
 prepare:
     LHLD x
@@ -154,32 +168,30 @@ ccw:
 rotate:
     ANI 3
     STA tr
-    CALL attempt
-    JNC turned
+    LXI H,kicks
+    MVI B,5
+kick:
     LDA x
-    DCR A
+    ADD M
     STA tx
+    PUSH B
+    PUSH H
     CALL attempt
-    JNC turned
-    LDA x
-    INR A
-    STA tx
-    CALL attempt
-    JNC turned
-    LDA x
-    SUI 2
-    STA tx
-    CALL attempt
-    JNC turned
-    LDA x
-    SUI 3
-    STA tx
-    CALL attempt
-    RC
-turned:
-    JMP click
+    POP H
+    POP B
+    JNC turnclick
+    INX H
+    DCR B
+    JNZ kick
+    RET
+kicks:
+    .hex 00ff01fefd
 
 ; Validate all four cells before committing position. Carry = blocked.
+down:
+    CALL prepare
+    LXI H,ty
+    INR M
 attempt:
     LDA piece
     ADD A
@@ -190,7 +202,6 @@ attempt:
     ; @coordinates
     CPI 19
     JNC blocked
-    INX H
     PUSH H
     MOV L,A
     ADD A
@@ -208,13 +219,10 @@ attempt:
     JNZ blocked
     DCR B
     JNZ check
-    LHLD tx
-    SHLD x
-    LDA tr
-    STA turn
-    LXI H,test
-    LXI D,cells
-    MVI B,4
+    ; Commit x, y, rotation and all four cell indices together.
+    LXI H,tx
+    LXI D,x
+    MVI B,7
     CALL copy
     MVI A,1
     STA dirty
@@ -236,10 +244,7 @@ paint:
 ; Falling and settled crates share the same tile table.
 stamp_piece:
     LDA piece
-    MOV E,A
-    MVI D,0
-    LXI H,tiles
-    DAD D
+    CALL tile
     MOV A,M
 stamp:
     LXI D,cells

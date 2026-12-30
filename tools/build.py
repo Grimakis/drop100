@@ -22,6 +22,9 @@ tests=dict(baseline=b'',single=b'A',position=layout.pos(12,28),
            sequential=b'S'*64,clear=b'\x1bE',extended=bytes(range(128,256)),
            panel=layout.compile_screen(layout.layout('dock')))
 source='\n'.join(Path('src/'+name+'.asm').read_text() for name in ['probe','dvi','render'])
+# The differential renderer uses the same cursor helper as the game.
+dock=Path('src/dock.asm').read_text()
+source+=dock[dock.index('cursor:'):dock.index('number:')]
 for name,stream in tests.items():
     source+=f'{name}:\n LXI H,{name}_data\n CALL stream\n{name}_end:\n JMP fence\n'
     data[name+'_data']=stream

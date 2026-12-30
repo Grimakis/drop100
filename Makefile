@@ -39,3 +39,20 @@ play: game build/Play
 relocate: game
 	python3 tools/relocate.py
 	target/release/drop relocate
+	python3 music/demo.py
+
+.PHONY: music
+music:
+	python3 music/build.py
+	cargo run --locked --release --bin drop -- music
+	python3 music/build.py wav
+
+.PHONY: gotek
+gotek: relocate
+	python3 tools/gotek.py
+	target/release/drop relocate gotek
+	PYTHONPATH=tools python3 music/menu.py
+
+.PHONY: release
+release: gotek
+	python3 tools/release.py

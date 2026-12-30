@@ -1,3 +1,9 @@
 /target/
 /build/
 __pycache__/
+.DS_Store
+*.rom
+/music/FAIRY*.wav
+/music/FAIRY.DO
+/releases/compact/
+/releases/relocatable/row15.wav

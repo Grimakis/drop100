@@ -1,16 +1,34 @@
 lock:
-    CALL stamp_piece
+    XRA A
+    STA used
+    MVI B,6
     CALL click
+    CALL stamp_piece
     CALL compact
     CALL account
+    ; Only settled cells after dispatch. Rows 19..14 are indices 0..71.
+    LXI H,desired
+    MVI B,72
+    MVI A,32
+danger:
+    CMP M
+    JNZ height
+    INX H
+    DCR B
+    JNZ danger
+height:
+    MVI A,2
+    JZ settempo
+    INR A
+settempo:
+    STA tempo
     JMP spawn
 
 ; Scan bottom to top. HL is the source end and DE the destination end.
 compact:
     XRA A
     STA removed
-    LXI H,desired
-    MVI L,227
+    LXI H,desiredlast
     MOV D,H
     MOV E,L
     MVI B,19
@@ -24,13 +42,12 @@ inspectcell:
     DCX H
     DCR C
     JNZ inspectcell
+    LXI H,removed
+    INR M
     POP H
     MOV A,L
     SUI 12
     MOV L,A
-    LDA removed
-    INR A
-    STA removed
     JMP morerows
 keep:
     POP H
@@ -62,21 +79,28 @@ account:
 dispatch:
     MOV B,A
     MOV C,A
+    CPI 4
+    JNZ ordinaryclear
+    ; Expand sound bit zero to a mask. Muted clears cannot queue audio.
+    LDA sound
+    RRC
+    SBB A
+    ANI 112
+    STA effect
+ordinaryclear:
     XRA A
 square:
     ADD C
     DCR B
     JNZ square
     ADD A
+    LXI H,chain
+    ADD M
     MOV B,A
-    LDA chain
-    ADD B
-    MOV B,A
-    LDA chain
+    MOV A,M
     CPI 99
     JZ award
-    INR A
-    STA chain
+    INR M
 award:
     MVI C,5
 addten:
@@ -117,18 +141,13 @@ record:
 higher:
     LDAX D
     CMP M
-    JC newbest
+    JC copy    ; Equal prefix already matches. Copy B remaining digits.
     RNZ
     INX D
     INX H
     DCR B
     JNZ higher
     RET
-newbest:
-    LXI H,score
-    LXI D,best
-    MVI B,6
-    JMP copy
 ten:
     LXI H,score10
     MVI D,5
@@ -144,52 +163,75 @@ increment:
     RET
 
 instruments:
-    LXI H,pointspos
-    CALL stream
+    MVI A,37
+    CALL field
     LXI H,score
     CALL stream
-    LXI H,bestpos
-    CALL stream
+    MVI A,40
+    CALL field
     LXI H,best
     CALL stream
-    LXI H,linepos
-    CALL stream
+    MVI A,44
+    CALL field
     LXI H,lines
     CALL stream
-    LXI H,levelpos
-    CALL stream
+    MVI A,47
+    CALL field
     LDA level
     CALL number
-    LXI H,chainpos
-    CALL stream
+    MVI A,50
+    CALL field
     MVI A,120
     CALL put
     LDA chain
     CALL number
+    LDA reserve
+    MVI B,43
+    CALL preview
     LDA upcoming
-    ADD A
-    ADD A
-    ADD A
-    ADD A
-    MOV E,A
-    MVI D,0
+    MVI B,38
+preview:
+    CALL tile
+    MOV C,M
     LXI H,previews
     DAD D
-    XCHG
-    LXI H,nextpos
-    CALL stream
+    DAD D
+    MOV A,B
+    PUSH B
     CALL eight
-    LXI H,nextrowpos
-    CALL stream
+    POP B
+    MOV A,B
+    INR A
 eight:
+    MVI B,93
+    CALL cursor
+    MOV D,M
+    INX H
     MVI B,8
 moreink:
-    LDAX D
+    MOV A,D
+    ADD A
+    MOV D,A
+    MVI A,32
+    JNC space
+    MOV A,C
+space:
     CALL put
-    INX D
     DCR B
     JNZ moreink
     RET
+field:
+    MVI B,44
+cursor:
+    PUSH PSW
+    MVI A,27
+    CALL put
+    MVI A,89
+    CALL put
+    POP PSW
+    CALL put
+    MOV A,B
+    JMP put
 number:
     MVI B,47
 tens:
@@ -202,3 +244,10 @@ tens:
     CALL put
     MOV A,C
     JMP put
+
+tile:
+    MOV E,A
+    MVI D,0
+    LXI H,tiles
+    DAD D
+    RET

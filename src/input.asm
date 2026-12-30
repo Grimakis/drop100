@@ -14,159 +14,133 @@ elapsed:
     MOV A,B
     STA phase
     PUSH H
-    LXI H,gravity
-    CALL subtract
-    LXI H,repeat
-    CALL subtract
-    LXI H,soft
-    CALL subtract
-    POP H
-    ; Keep the ROM keyboard queue from feeding commands to BASIC.
-    DI
-    XRA A
-    STA 0xffaa
-    IN 0xb9
-    MOV B,A
-    ; PA1 returns A, S, D in bits 0..2. Preserve the game action masks.
-    PUSH D
-    MVI A,253
-    OUT 0xb9
-    IN 0xe8
-    CMA
-    MOV D,A
-    ANI 1
-    RLC
-    RLC
-    RLC
-    RLC
-    MOV C,A
-    MOV A,D
-    ANI 4
-    RLC
-    RLC
-    RLC
-    ORA C
-    MOV C,A
-    MOV A,D
-    ANI 2
-    RRC
-    RRC
-    ORA C
-    MOV C,A
-    POP D
-    ; W on PA2 bit 1
-    MVI A,251
-    OUT 0xb9
-    IN 0xe8
-    CMA
-    ANI 2
-    RRC
-    RRC
-    RRC
-    ORA C
-    MOV C,A
-    MVI A,254
-    OUT 0xb9
-    IN 0xe8
-    CMA
-    ANI 3
-    ORA C
-    MOV C,A
-    MVI A,191
-    OUT 0xb9
-    IN 0xe8
-    CMA
-    ANI 1
-    RLC
-    RLC
-    ORA C
-    MOV C,A
-    MVI A,247
-    OUT 0xb9
-    IN 0xe8
-    CMA
-    ANI 2
-    RLC
-    RLC
-    ORA C
-    MOV C,A
-    MOV A,B
-    OUT 0xb9
-    EI
-    ; bits 0..7 Z X Space P A D W S
-    LDA held
-    CMA
-    ANA C
-    MOV B,A
-    MOV A,C
-    STA held
-    LDA edge
-    ORA B
-    STA edge
-    DI
-    IN 0xb9
-    MOV B,A
-    MVI A,251
-    OUT 0xb9
-    IN 0xe8
-    CMA
-    ANI 33
-    MOV C,A
-    MVI A,254
-    OUT 0xb9
-    IN 0xe8
-    CMA
-    ; M and N share PA0 bits 6 and 5.
-    PUSH D
-    MOV D,A
-    ANI 64
-    RLC
-    RLC
-    RLC
-    ORA C
-    MOV C,A
-    MOV A,D
-    POP D
-    ANI 32
-    RLC
-    ORA C
-    MOV C,A
-    MOV A,B
-    OUT 0xb9
-    EI
-    ; bits 0,1,5,6 Q M Y N
-    LDA aux
-    CMA
-    ANA C
-    MOV B,A
-    MOV A,C
-    STA aux
-    LDA extra
-    ORA B
-    STA extra
-polldone:
-    POP B
-    RET
-subtract:
+    CALL fallclock
+countdown:
     MOV A,M
     SUB C
     JNC storetime
     XRA A
 storetime:
     MOV M,A
+    INX H
+    DCR B
+    JNZ countdown
+    PUSH D
+    CALL music
+    ; Keep the ROM keyboard queue from feeding commands to BASIC.
+    DI
+    XRA A
+    STA 0xffaa
+    IN 0xb9
+    MOV B,A
+    ; Sample each PA strobe once. A S D become bits 4..6.
+    MVI A,253
+    CALL scanport
+    MOV D,A
+    ANI 7
+    RLC
+    RLC
+    RLC
+    RLC
+    MOV C,A
+    MOV A,D
+    ANI 192
+    RLC
+    RLC
+    ORA C
+    MOV C,A
+    MVI A,251
+    CALL scanport
+    MOV D,A
+    ANI 2
+    RRC
+    RRC
+    ORA C
+    MOV C,A
+    MVI A,254
+    CALL scanport
+    MOV E,A
+    ANI 3
+    ORA C
+    MOV C,A
+    MVI A,191
+    CALL scanport
+    ; PA6 bit 7 is Enter, bit 0 is Space. Save Enter in bit 1.
+    RLC
+    RLC
+    MOV H,A
+    ANI 4
+    ORA C
+    MOV C,A
+    MVI A,247
+    CALL scanport
+    ANI 2
+    RLC
+    RLC
+    ORA C
+    MOV C,A
+    MOV A,B
+    OUT 0xb9
+    MOV B,H
+    EI
+    ; bits 0..7 Z/J X/K Space P A S D W
+    ; Mask S carried across a lock until the physical key is released.
+    LXI H,dropguard
+    MOV A,C
+    ANA M
+    MOV M,A
+    CMA
+    ANA C
+    MOV C,A
+    INX H
+    CALL latch
+    ; Auxiliary bits 0/1/5/6/7: Q, Enter, Y, N, M.
+    MOV A,D
+    ANI 33
+    MOV C,A
+    MOV A,E
+    ANI 96
+    RLC
+    ORA C
+    MOV C,A
+    MOV A,B
+    ANI 2
+    ORA C
+    MOV C,A
+    ; The first latch leaves HL at edge, one byte beyond aux.
+    DCX H
+    CALL latch
+    POP D
+    POP H
+polldone:
+    POP B
     RET
 
-; Bounded paired speaker transitions. Leave port B as found.
-click:
-    LDA sound
-    ORA A
-    RZ
-    DI
-    CALL 0x7676
-    MVI A,32
-pulse:
-    DCR A
-    JNZ pulse
-    CALL 0x7676
-    EI
+scanport:
+    OUT 0xb9
+    IN 0xe8
+    CMA
+    RET
+latch:
+    MOV A,M
+    CMA
+    ANA C
+    MOV M,C
+    INX H
+    INX H
+    ORA M
+    MOV M,A
+    RET
+
+; Select consecutive timers for poll and the main loop. On S alone,
+; skip gravity but continue ticking repeat and soft. Z identifies this case.
+fallclock:
+    LXI H,gravity
+    MVI B,3
+    LDA held
+    ANI 112
+    CPI 32
+    RNZ
+    INX H
+    MVI B,2
     RET

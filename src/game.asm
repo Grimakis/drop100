@@ -5,79 +5,75 @@
     LXI H,0
     DAD SP
     SHLD saved
-    LXI H,phase
+    LXI H,dropguard
     CALL zero
-    LXI H,initial
-    LXI D,best
-    MVI B,7
-    CALL copy
+    ; @best
     MVI A,1
     STA sound
     LXI H,0x431d
     SHLD rng
+    IN 0xba
+    STA originport
+    MVI A,4
+    STA mode
     LXI H,panel
     CALL show_panel
     LXI H,intro
-    CALL stream
+    CALL message
+startlive:
     LXI H,shadow
     CALL empty
-    MVI A,4
-    STA mode
     CALL flush
 loop:
     CALL poll
-    LDA edge
-    STA events
-    LDA extra
-    STA options
-    XRA A
-    STA edge
-    STA extra
-    LDA options
-    ANI 2
+    LHLD edge
+    SHLD events
+    MOV A,H
+    CALL flush
+    ANI 128
     CNZ toggle
+    ; B holds mode until the first action call.
     LDA mode
+    MOV B,A
     CPI 2
     JZ question
     LDA options
     ANI 1
     JNZ ask
-    LDA mode
+    MOV A,B
     CPI 3
     JNC waiting
     LDA events
     ANI 8
     JNZ pause
-    LDA mode
+    MOV A,B
     ORA A
     JNZ loop
+    LDA options
+    ANI 2
+    JNZ hold
     LDA events
     ANI 1
     CNZ ccw
     LDA events
-    ANI 66
+    ANI 130
     CNZ cw
     CALL lateral
     LDA events
     ANI 4
     JNZ hard
-    LDA events
-    ANI 128
-    JNZ lower
-    LDA held
-    ANI 128
-    JZ normal
-    LDA soft
-    ORA A
-    JZ lower
-normal:
-    LDA gravity
+    ; Only S without either horizontal key selects the soft clock.
+    CALL fallclock
+    LDA speed
+    JNZ due
+    INX H
+    MVI A,13
+due:
+    MOV B,A
+    MOV A,M
     ORA A
     JNZ refresh
-lower:
-    MVI A,11
-    STA soft
-    CALL timer
+    MOV M,B
     CALL down
     JC lock
 refresh:
@@ -98,8 +94,13 @@ waiting:
 newgame:
     LXI H,count
     CALL zero
+    LXI H,7
+    SHLD reserve
     XRA A
     STA mode
+    STA effect
+    MVI A,2
+    STA tempo
     LXI H,desired
     CALL empty
     LXI H,initial
@@ -110,40 +111,40 @@ newgame:
     LXI D,lines
     MVI B,3
     CALL copy
-    ; The zero pass from count already reset level to 00.
+    ; Fixed build only. The disk menu initializes speed and level in state.
     MVI A,10
     STA quota
-    LDA rates
-    STA speed
+startspeed:
+    LXI H,227
+    SHLD speed
     LXI H,runmsg
-    CALL stream
+    CALL message
     CALL draw
     STA upcoming
     CALL flush
     JMP spawn
 pause:
-    LDA mode
+    MOV A,B
     XRI 1
-    STA mode
-    JMP status
+    JMP setmode
 ask:
-    LDA mode
+    MOV A,B
     STA prior
     MVI A,2
     STA mode
     LXI H,confirm
-    CALL stream
-    JMP loop
+    JMP say
 question:
-    LDA options
+    LXI H,options
+    MOV A,M
     ANI 32
     JNZ exit
-    LDA options
+    MOV A,M
     ANI 65
     JZ loop
     LDA prior
+setmode:
     STA mode
-status:
     ORA A
     JZ resume
     LXI H,paused
@@ -154,16 +155,17 @@ status:
     JZ say
     LXI H,lost
 say:
-    CALL stream
+    CALL message
     JMP loop
 resume:
     CALL timer
     LXI H,runmsg
     JMP say
 toggle:
-    LDA sound
+    LXI H,sound
+    MOV A,M
     XRI 1
-    STA sound
+    MOV M,A
     LXI H,off
     JZ switchmsg
     LXI H,on
@@ -175,23 +177,19 @@ exit:
     CALL fence
 release:
     CALL poll
-    LDA aux
-    ORA A
+    LHLD held
+    MOV A,H
+    ORA L
     JNZ release
-    LDA held
-    ORA A
-    JNZ release
-    XRA A
     STA 0xffaa
-    RET
+    JMP quiet
 abort:
     LHLD saved
     SPHL
-    RET
+    JMP quiet
 flush:
-    XRA A
-    STA edge
-    STA extra
+    LXI H,0
+    SHLD edge
     RET
 timer:
     LDA speed
@@ -222,3 +220,10 @@ copy:
     DCR B
     JNZ copy
     RET
+message:
+    PUSH H
+    LXI H,banner
+    CALL stream
+    POP H
+    CALL stream
+    LXI H,plain

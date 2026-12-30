@@ -10,14 +10,11 @@ row:
 scan:
     CALL compare
     JZ advance
-    MVI A,27
-    CALL put
-    MVI A,89
-    CALL put
     MOV A,B
-    CALL put
-    MOV A,C
-    CALL put
+    PUSH B
+    MOV B,C
+    CALL cursor
+    POP B
 span:
     MOV A,M
     CALL put

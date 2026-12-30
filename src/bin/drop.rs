@@ -7,7 +7,7 @@ use std::{
     fs,
     io::{Read, Write},
 };
-const KEYS: [(u8, u8); 12] = [
+const KEYS: [(u8, u8); 16] = [
     (1, 0), // A
     (1, 2), // D
     (2, 1), // W
@@ -20,6 +20,10 @@ const KEYS: [(u8, u8); 12] = [
     (2, 0),
     (2, 5),
     (0, 5),
+    (0, 2), // C
+    (1, 6), // J
+    (1, 7), // K
+    (6, 7), // Enter
 ];
 fn keys(m: &mut Machine, k: u16) {
     for (i, (col, row)) in KEYS.into_iter().enumerate() {
@@ -48,6 +52,8 @@ fn text(m: &Machine) -> String {
         .collect::<Vec<_>>()
         .join(" ")
 }
+#[path = "../../music/verify.rs"]
+mod music;
 #[path = "relocation/mod.rs"]
 mod relocation;
 
@@ -145,6 +151,9 @@ fn disk() {
 }
 fn main() {
     let args = std::env::args().collect::<Vec<_>>();
+    if args[1] == "music" {
+        return music::run();
+    }
     if args[1] == "relocate" {
         return relocation::run();
     }
@@ -253,6 +262,49 @@ fn check_tiles(base: &Machine, a: &Map) {
     }
 }
 
+fn check_hold(game: &Machine, a: &Map) {
+    let mut m = game.clone();
+    let first = m.peek_memory(a["piece"]);
+    let next = m.peek_memory(a["upcoming"]);
+    assert_eq!(m.peek_memory(a["reserve"]), 7);
+    tap(&mut m, 4096); // C remains available for initials only.
+    assert_eq!(m.peek_memory(a["reserve"]), 7);
+    assert_eq!(m.peek_memory(a["piece"]), first);
+    assert_eq!(m.peek_memory(a["upcoming"]), next);
+    tap(&mut m, 16384);
+    assert_eq!(m.peek_memory(a["turn"]), 1);
+    tap(&mut m, 8192);
+    assert_eq!(m.peek_memory(a["turn"]), 0);
+    tap(&mut m, 32768);
+    assert_eq!(m.peek_memory(a["piece"]), next);
+    assert_eq!(m.peek_memory(a["reserve"]), first);
+    let queue = m.peek_memory(a["upcoming"]);
+    tap(&mut m, 32768);
+    assert_eq!(m.peek_memory(a["piece"]), next);
+    assert_eq!(m.peek_memory(a["upcoming"]), queue);
+    check_board(&m, a);
+    tap(&mut m, 64);
+    let after = m.peek_memory(a["upcoming"]);
+    let count = m.peek_memory(a["count"]);
+    tap(&mut m, 32768);
+    assert_eq!(m.peek_memory(a["piece"]), first);
+    assert_eq!(m.peek_memory(a["reserve"]), queue);
+    assert_eq!(m.peek_memory(a["upcoming"]), after);
+    assert_eq!(m.peek_memory(a["count"]), count);
+    assert_eq!(get(&m, a["x"], 3), [4, 0, 0]);
+    check_board(&m, a);
+    println!("Enter hold, repeat rejection, swap, queue and C ignored OK");
+    // Disk games initialize through the actual menu in standings().
+    if !a.contains_key("startspeed") {
+        return;
+    }
+    debug::set_pc(&mut m, a["newgame"]);
+    advance(&mut m, 250);
+    assert_eq!(get(&m, a["reserve"], 2), [7, 0]);
+    check_board(&m, a);
+    println!("J/K turns, hold, repeat rejection, swap, queue and restart OK");
+}
+
 fn check_board(m: &Machine, a: &Map) {
     let mut plane = get(m, a["desired"], 228);
     if m.peek_memory(a["mode"]) == 0 {
@@ -269,13 +321,18 @@ fn check_board(m: &Machine, a: &Map) {
     }
     assert_eq!(text[412..418], get(m, a["score"], 6));
     assert_eq!(text[972..975], get(m, a["lines"], 3));
-    let preview = get(
-        m,
-        a["previews"] + 16 * u16::from(m.peek_memory(a["upcoming"])),
-        16,
-    );
-    assert_eq!(text[541..549], preview[..8]);
-    assert_eq!(text[621..629], preview[8..]);
+    for (field, start) in [("upcoming", 541), ("reserve", 941)] {
+        let id = u16::from(m.peek_memory(a[field]));
+        assert!(id <= 7);
+        let glyph = m.peek_memory(a["tiles"] + id);
+        for row in 0..2 {
+            let mask = m.peek_memory(a["previews"] + id * 2 + row);
+            for col in 0..8 {
+                let expected = if mask & (128 >> col) != 0 { glyph } else { 32 };
+                assert_eq!(text[start + usize::from(row) * 80 + col], expected);
+            }
+        }
+    }
 }
 // Exercise the native scoring routine one row at a time, including
 // further clears after the cap. Check the actual DVI digits at every level.
@@ -312,6 +369,11 @@ fn progression(base: &Machine, a: &Map) {
     assert_eq!(crossing.peek_memory(a["level"]), 1);
     assert_eq!(crossing.peek_memory(a["quota"]), 8);
     assert_eq!(crossing.peek_memory(a["speed"]), 210);
+    println!("Enter hold, repeat rejection, swap, queue and C ignored OK");
+    // Disk games initialize through the actual menu in standings().
+    if !a.contains_key("startspeed") {
+        return;
+    }
     debug::set_pc(&mut m, a["newgame"]);
     advance(&mut m, 250);
     assert_eq!(m.peek_memory(a["speed"]), 227);
@@ -320,7 +382,93 @@ fn progression(base: &Machine, a: &Map) {
     println!("21 gravity levels, CRT digits, cap and restart OK");
 }
 
+// Run on clones of both the fixed and disk games. 8 = S, 1 = A, 2 = D.
+fn check_lock_timing(base: &Machine, a: &Map) {
+    let mut m = base.clone();
+    sync(&mut m, a);
+    write(&mut m, a["gravity"], &[80]);
+    let y = m.peek_memory(a["y"]);
+    keys(&mut m, 8);
+    let mut steps = vec![];
+    for ms in 1..=180 {
+        advance(&mut m, 1);
+        if m.peek_memory(a["y"]) > y + steps.len() as u8 {
+            steps.push(ms);
+        }
+    }
+    assert_eq!(steps.len(), 4, "{steps:?}");
+    assert!(steps[0] <= 10);
+    assert!(steps.windows(2).all(|s| (47..=55).contains(&(s[1]-s[0]))));
+    let frozen = m.peek_memory(a["gravity"]);
+    assert!((78..=80).contains(&frozen), "{frozen}");
+    for direction in [1, 2, 3] {
+        let mut slide = m.clone();
+        keys(&mut slide, 8 | direction);
+        advance(&mut slide, 120);
+        sync(&mut slide, a);
+        assert_eq!(slide.peek_memory(a["y"]), y+4);
+        assert_eq!(slide.peek_memory(a["x"]), [0,3,5,4][direction as usize]);
+        assert!((42..=53).contains(&slide.peek_memory(a["gravity"])));
+        check_board(&slide, a);
+        keys(&mut slide, 8);
+        advance(&mut slide, 35);
+        assert_eq!(slide.peek_memory(a["y"]), y+5);
+    }
+    keys(&mut m, 0);
+    advance(&mut m, 260);
+    assert_eq!(m.peek_memory(a["y"]), y+4);
+    advance(&mut m, 90);
+    assert_eq!(m.peek_memory(a["y"]), y+5);
+
+    // Land an O on the floor or stack with a nearly expired gravity clock.
+    for row in [12u8, 17] {
+        let mut m = base.clone();
+        sync(&mut m, a);
+        if row == 12 {
+            write(&mut m, a["desired"] + 14*12 + 3, b"####");
+        }
+        let p = (row-1)*12 + 4;
+        write(&mut m, a["piece"], &[1, 2, 4, row-1, 0]);
+        write(&mut m, a["cells"], &[p, p+1, p+12, p+13]);
+        write(&mut m, a["gravity"], &[50]);
+        keys(&mut m, 8);
+        advance(&mut m, 30);
+        assert_eq!(m.peek_memory(a["y"]), row);
+        let mut natural = m.clone();
+        keys(&mut natural, 8 | 1 | 32);
+        advance(&mut natural, 110);
+        assert_eq!(natural.peek_memory(a["x"]), 3);
+        assert_eq!(natural.peek_memory(a["turn"]), 1);
+        assert_eq!(get(&natural, a["score"], 6), b"000000");
+        keys(&mut natural, 0);
+        advance(&mut natural, 175);
+        assert_eq!(get(&natural, a["score"], 6), b"000010");
+
+        // A fresh S press grounded with a ready soft timer should lock now.
+        let mut tap_down = m.clone();
+        keys(&mut tap_down, 0);
+        advance(&mut tap_down, 65);
+        keys(&mut tap_down, 8);
+        advance(&mut tap_down, 35);
+        assert_eq!(get(&tap_down, a["score"], 6), b"000010");
+
+        // Held S locks at the next soft step and cannot run into the next piece.
+        advance(&mut m, 350);
+        assert_eq!(get(&m, a["score"], 6), b"000010");
+        assert_eq!(m.peek_memory(a["y"]), 0);
+        check_board(&m, a);
+        keys(&mut m, 0);
+        advance(&mut m, 35);
+        keys(&mut m, 8);
+        advance(&mut m, 30);
+        assert_eq!(m.peek_memory(a["y"]), 1);
+    }
+    println!("Soft steps at {steps:?} ms, gravity retention, slides, floor/stack locks and re-arm OK");
+}
+
 fn routines(base: &Machine, a: &Map) {
+    check_lock_timing(base, a);
+    check_hold(base, a);
     progression(base, a);
     let mut m = base.clone();
     // Independent clockwise coordinate transform, including occupied-cell rejection.
@@ -409,7 +557,7 @@ fn routines(base: &Machine, a: &Map) {
     }
 }
 // Fill the bottom rows except for a vertical I. Use real key input to lock it.
-fn dispatch(m: &mut Machine, a: &Map, n: u8) {
+fn prepare_clear(m: &mut Machine, a: &Map, n: u8) {
     sync(m, a);
     let mut board = [32; 228];
     for i in 0..n as usize {
@@ -421,6 +569,9 @@ fn dispatch(m: &mut Machine, a: &Map, n: u8) {
     write(m, a["piece"], &[0, 2, 4, 0, 1]);
     write(m, a["cells"], &[4, 16, 28, 40]);
     write(m, a["gravity"], &[180]);
+}
+fn dispatch(m: &mut Machine, a: &Map, n: u8) {
+    prepare_clear(m,a,n);
     tap(m, 64);
     check_board(m, a);
     assert_eq!(m.peek_memory(a["removed"]), n);
@@ -430,10 +581,13 @@ fn verify(mut m: Machine, a: &Map, model: &str) {
     for (address, bad) in [(0xf5f4, 1), (0xf5f5, 0xb0), (0xf63c, 40)] {
         let mut invalid = m.clone();
         sync(&mut invalid, a);
-        let workspace = get(&invalid, a["desired"], 0x241);
+        let workspace = get(&invalid, a["desired"], a["state_end"] - a["desired"]);
         write(&mut invalid, address, &[bad]);
         call(&mut invalid, a["entry"]);
-        assert_eq!(workspace, get(&invalid, a["desired"], 0x241));
+        assert_eq!(
+            workspace,
+            get(&invalid, a["desired"], a["state_end"] - a["desired"])
+        );
     }
     let vectors = get(&m, 0xf5f9, 12);
     let boot_disk = m.dvi().unwrap().disk_image(0).unwrap().to_vec();
@@ -480,7 +634,7 @@ fn verify(mut m: Machine, a: &Map, model: &str) {
     assert_eq!(m.peek_memory(a["sound"]), 1);
     assert_eq!(m.peek_memory(a["x"]), 3);
     assert_eq!(m.peek_memory(a["turn"]), 1);
-    assert!(m.peek_memory(a["y"]) > 0);
+    assert_eq!(m.peek_memory(a["y"]), 0);
     tap(&mut m, 16);
     assert_eq!(m.peek_memory(a["turn"]), 0);
     tap(&mut m, 4);
@@ -534,7 +688,10 @@ fn verify(mut m: Machine, a: &Map, model: &str) {
         }
         check_board(&m, a);
         if i == 7 && model == "100" {
-            fs::write("build/game.raw", m.dvi().unwrap().framebuffer()).unwrap();
+            let mut capture = m.clone();
+            tap(&mut capture, 32768);
+            check_board(&capture, a);
+            fs::write("build/game.raw", capture.dvi().unwrap().framebuffer()).unwrap();
         }
         if m.peek_memory(a["mode"]) == 3 {
             let high = get(&m, a["best"], 6);

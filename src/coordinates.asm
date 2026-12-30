@@ -16,3 +16,4 @@ check:
     INX H
     LDA ty
     ADD M
+    INX H

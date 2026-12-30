@@ -19,13 +19,16 @@ retry:
     ANI 0xa7
     CPI 128
     JZ available
+    CALL waitstep
+    JMP retry
+waitstep:
     MOV A,E
     ANI 7
     CZ poll
     DCX D
     MOV A,D
     ORA E
-    JNZ retry
+    RNZ
     JMP abort
 available:
     POP D
@@ -73,14 +76,8 @@ rx:
     IN 0x82
     ANI 32
     JNZ got
-    MOV A,E
-    ANI 7
-    CZ poll
-    DCX D
-    MOV A,D
-    ORA E
-    JNZ rx
-    JMP abort
+    CALL waitstep
+    JMP rx
 got:
     IN 0x80
     RET

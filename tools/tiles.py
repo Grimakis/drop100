@@ -11,9 +11,10 @@ buf = bytearray([1])*width*56
 for i,name in enumerate('IOTJLSZ'):
     x = i*80
     tile = code[offset['tiles']+i]
-    start = offset['previews'] + 16*i
+    start = offset['previews'] + 2*i
     crt.glyph(buf,width,x+36,4,ord(name))
-    for j,c in enumerate(code[start:start+16]):
+    for j in range(16):
+        c = tile if code[start+j//8] & (128 >> (j%8)) else 32
         crt.glyph(buf,width,x+8+(j%8)*8,16+(j//8)*8,c)
     for j,c in enumerate(f'{tile:02X}'):
         crt.glyph(buf,width,x+32+j*8,40,ord(c))

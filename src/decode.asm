@@ -1,6 +1,6 @@
 ; Invoked by BASIC with A = destination page, HL = string descriptor.
 ; The stub itself resides in D%(). The loader patches the destination
-; for each 194-byte record. All branch operands are word-aligned.
+; for each 208-byte record. All branch operands are word-aligned.
     MOV C,A
     LXI D,0
     MOV B,M

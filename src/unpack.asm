@@ -1,65 +1,11 @@
-; First quoted literal at program + 8. BASIC passes D(0)'s address
-; in HL. No writes to the program. Offsets are fixed by the generator.
-; Each loop uses HL for its own entry address and the stack top for
-; the input cursor. XTHL swaps them. PUSH H / RNZ branches back when
-; B is nonzero. C accumulates all mismatches across both hook ranges.
+; Copy the decoder from the second literal into D and relocate its operands.
+; The checked menu overlay performs the exact hook comparison before SCREEN.
     PUSH H
     LHLD 0xf67c
     LXI D,payload
     DAD D
     INR H
-    XRA A
-    MOV C,A
-    PUSH H
-    LHLD 0xf67c
-    LXI D,vec
-    DAD D
-    INR H
-    LXI D,0xf5f6
-    MVI B,15
-vec:
-    XTHL
-    XCHG
-    MOV A,M
-    XCHG
-    ADI bias
-    .hex ae  ; XRA M
-    ORA C
-    MOV C,A
-    INX H
-    INX D
-    DCR B
-    XTHL
-    PUSH H
-    RNZ
-    POP H
-    LHLD 0xf67c
-    LXI D,hook
-    DAD D
-    INR H
-    LXI D,0xfada
-    MVI B,96
-hook:
-    XTHL
-    XCHG
-    MOV A,M
-    XCHG
-    ADI bias
-    .hex ae  ; XRA M
-    ORA C
-    MOV C,A
-    INX H
-    INX D
-    DCR B
-    XTHL
-    PUSH H
-    RNZ
-    POP H
-    POP H
     POP D
-    MOV A,C
-    ORA A
-    RNZ
     PUSH D
     PUSH H
     LHLD 0xf67c

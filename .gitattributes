@@ -1,2 +1,6 @@
 *.DAT binary
 *.CO binary
+*.img binary
+*.HFE binary
+*.BA binary
+*.wav binary

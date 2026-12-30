@@ -58,16 +58,16 @@ final class DockView: NSView {
     var held: UInt16 = 0
     var pressed: UInt16 = 0
     var timer: Timer?
-    let codes: [UInt16] = [0,2,13,1,6,7,49,35,46,12,16,45]
+    let codes: [UInt16] = [0,2,13,1,6,7,49,35,46,12,16,45,8,38,40,36]
     override var acceptsFirstResponder: Bool { true }
     override func keyDown(with event: NSEvent) {
-        if let i = codes.firstIndex(of: event.keyCode), !event.isARepeat {
+        if let i = codes.firstIndex(of: event.keyCode == 76 ? 36 : event.keyCode), !event.isARepeat {
             held |= 1 << i
             pressed |= 1 << i
         }
     }
     override func keyUp(with event: NSEvent) {
-        if let i = codes.firstIndex(of: event.keyCode) { held &= ~(1 << i) }
+        if let i = codes.firstIndex(of: event.keyCode == 76 ? 36 : event.keyCode) { held &= ~(1 << i) }
     }
     func start() throws {
         guest.executableURL = URL(fileURLWithPath: FileManager.default.currentDirectoryPath + "/target/release/drop")

@@ -1,5 +1,4 @@
-    ; Each rotation has four cells. Bits 0..1 hold x and 2..3 hold y.
-    ADD A
+    ; Two cells per byte, low nibble first. Advance after the high half.
     ADD A
     MOV E,A
     MVI D,0
@@ -8,20 +7,34 @@
     LXI D,test
     MVI B,4
 check:
+    MOV A,B
+    ANI 1
     MOV A,M
+    JZ nibble
+    INX H
+    RRC
+    RRC
+    RRC
+    RRC
+nibble:
+    PUSH H
+    MOV H,A
     ANI 3
     MOV C,A
     LDA tx
     ADD C
     CPI 12
-    JNC blocked
+    JC validx
+    POP H
+    STC
+    RET
+validx:
     MOV C,A
-    PUSH B
-    MOV A,M
+    MOV A,H
     RRC
     RRC
     ANI 3
-    MOV C,A
+    MOV H,A
     LDA ty
-    ADD C
-    POP B
+    ADD H
+    POP H
