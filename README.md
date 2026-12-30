@@ -2,7 +2,7 @@
 
 ## Playing with resident software
 
-If 49152 is occupied, use the [relocatable prototype](releases/relocatable/README.md) and [BAY.DAT](releases/relocatable/BAY.DAT). Save your BASIC program first. Disk BASIC `RUN"1:BAY"` replaces the current program and leaves HIMEM unchanged. [Research and emulator checks](docs/relocation.md)
+If 49152 is occupied, use the [relocatable prototype](releases/relocatable/README.md) and [PLAY.DAT](releases/relocatable/PLAY.DAT). Save your BASIC program first. Disk BASIC `RUN"1:DROP"` replaces the current program and leaves HIMEM unchanged. Q then Y frees the game and disk loader. Use the same disk command to play again. [Research and emulator checks](docs/relocation.md)
 
 ## Play the M3 build
 

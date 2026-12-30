@@ -60,29 +60,26 @@ for bias in range(256):
 else:
     raise ValueError("No safe byte bias")
 placeholder = "K" * len(literal)
+# Keep branches short. NEW must only run on the unsaved disk workspace.
+# F67C is the current BASIC start and F99A the unsaved BASIC slot address.
 lines = [
-    '10 DEFINT A-Z:IF MAXRAM<>58263 OR HIMEM>MAXRAM THEN 500',
-    '20 IF FRE(0)<4800 THEN PRINT "DROP NEEDS MORE RAM":END',
-    '30 P=0:H=0:I=0:V=0:T=0:W=PEEK(63036):R=PEEK(63035)',
-    f'40 S$="{placeholder}"',
-    f'50 DIM D({(len(stub)-1)//2}),G({size//2-1}):T=VARPTR(D(0)):P=(VARPTR(G(0))+255)AND -256',
-    f'60 FOR I=1 TO {len(literal)}:V=(ASC(MID$(S$,I,1))-{bias})AND 255',
-    '70 IF I<16 THEN IF PEEK(I-2571)<>V THEN 500 ELSE 100',
-    '80 IF I<112 THEN IF PEEK(I-1334)<>V THEN 500 ELSE 100',
-    '90 POKE T+I-112,V',
-    '100 NEXT:S$="":H=PEEK(VARPTR(P)+1)',
-    '110 '+':'.join(patches),
-    '115 OPEN "1:CARGO.DO" FOR INPUT AS 1',
-    f'120 FOR I=0 TO {records-1}:LINE INPUT #1,S$:IF LEN(S$)<>192 THEN 510',
-    '125 IF T<>VARPTR(D(0)) OR P<>((VARPTR(G(0))+255)AND -256) THEN 510',
-    '130 D(1)=P+I*96:CALL T,H,VARPTR(S$):S$="":NEXT',
-    '135 CLOSE 1:IF D(7)<>CHECKSUM THEN 510',
-    '140 SCREEN 1:WIDTH 80:CALL P',
-    '145 IF W=40 THEN WIDTH 40',
-    '147 IF R=8 THEN SCREEN 0',
-    '150 CLEAR:END',
-    '500 PRINT "DROP: CHECK DISK BASIC AND HOOKS":GOTO 150',
-    '510 PRINT "CHECK CARGO":GOTO 150',
+    '1 DEFINT A-Z:IF MAXRAM<>58263 OR HIMEM>MAXRAM THEN 20',
+    '2 IF FRE(0)<4800 THEN PRINT "LOW RAM":GOTO 19',
+    '3 P=0:H=0:I=0:V=0:T=0:W=PEEK(-2500):R=PEEK(-2501)',
+    f'4 S$="{placeholder}"',
+    f'5 DIM D({(len(stub)-1)//2}),G({size//2-1}):T=VARPTR(D(0)):P=(VARPTR(G(0))+255)AND -256:FOR I=1 TO {len(literal)}:V=(ASC(MID$(S$,I,1))-{bias})AND 255',
+    # True is -1. Map indices 1..15 to F5F6 and 16..111 to FADA.
+    '6 IF I<112 THEN IF PEEK(I-1334+(I<16)*1237)<>V THEN 20 ELSE 9',
+    '8 POKE T+I-112,V',
+    '9 NEXT:S$="":H=PEEK(VARPTR(P)+1):'+':'.join(patches),
+    f'10 OPEN "1:CARGO.DO" FOR INPUT AS 1:FOR I=0 TO {records-1}:LINE INPUT #1,S$:IF LEN(S$)<>192 THEN 21',
+    '11 IF T<>VARPTR(D(0)) OR P<>((VARPTR(G(0))+255)AND -256) THEN 21',
+    '12 D(1)=P+I*96:CALL T,H,VARPTR(S$):S$="":NEXT:CLOSE 1:IF D(7)<>CHECKSUM THEN 21',
+    '13 SCREEN 1:WIDTH 80:CALL P:IF W=40 THEN WIDTH 40',
+    '14 IF R=8 THEN SCREEN 0',
+    '19 IF PEEK(-2436)=PEEK(-1638) AND PEEK(-2435)=PEEK(-1637) THEN NEW ELSE CLEAR:END',
+    '20 PRINT "CHECK HOOKS":GOTO 19',
+    '21 PRINT "CHECK CARGO":GOTO 19',
 ]
 # WRITE.BA runs only in the disposable build machine. No data statements
 # or second copy of the encoded game are needed on the player machine.
@@ -103,19 +100,28 @@ for i in range(records):
     writer.append(f'{700+i} DATA "{row}"')
 checksum = int.from_bytes(bytes([lo,hi]), 'little', signed=True)
 lines = [line.replace('CHECKSUM', str(checksum)) for line in lines]
-for name, program in [('BAY', lines), ('WRITE', writer)]:
+# Tokenize compact Model 100 syntax. Quoted text is significant.
+def compact(line):
+    number, text = line.split(' ', 1)
+    return number + ' ' + '"'.join(
+        part if i % 2 else part.replace(' ', '')
+        for i, part in enumerate(text.split('"'))
+    )
+
+lines = list(map(compact, lines))
+for name, program in [('DROP', lines), ('WRITE', writer)]:
     assert max(map(len, program)) < 250
-    # BAY.DO is a template. Only the patched BA goes on the game disk.
-    source = OUT / ('BAY.template.DO' if name == 'BAY' else 'WRITE.DO')
+    # DROP.DO is a template. Only the patched BA goes on the game disk.
+    source = OUT / ('DROP.template.DO' if name == 'DROP' else 'WRITE.DO')
     tokenized = OUT / (name + '.BA')
     source.write_bytes(('\r\n'.join(program)+'\r\n').encode())
     subprocess.run(['node','../VSC-M100-BASIC/packages/cli/dist/main.js','tokenize',
                     source,'--out',tokenized,'--base','8001'],check=True)
     data = tokenized.read_bytes()
-    if name == 'BAY':
+    if name == 'DROP':
         assert data.count(placeholder.encode()) == 1
         data = data.replace(placeholder.encode(), literal)
-        assert len(data) + 2 <= 1024, "BAY loader exceeded 1 KiB"
+        assert len(data) + 2 <= 800, "DROP loader exceeded 800 bytes"
     tokenized.write_bytes(data + bytes(2))
     print(name, len(data) + 2, 'bytes including final link')
 (OUT/'bay.map').write_text(''.join(f'{k} {v:04x}\n' for k,v in labels.items()))
