@@ -1,6 +1,8 @@
 # DROP100 • Relocatable M3 prototype
 
-Use this build when the usual 49152 address is occupied. The game runs below the **existing** HIMEM. A 797-byte BASIC launcher streams the game from disk into temporary memory. The compact build preserves the [fixed build](../m3/README.md) controls and rules.
+Use this build when the usual 49152 address is occupied. The game runs below the **existing** HIMEM. A 798-byte BASIC launcher streams the game from disk into temporary memory. The compact build preserves the [fixed build](../m3/README.md) controls and rules.
+
+Every five cleared rows advance you one level. Level 100 begins at 495 rows. The game continues at top speed until the bay fills.
 
 ## Play from disk
 
@@ -18,7 +20,7 @@ No installation or RAM filename is required. [DROP.BA](DROP.BA) is included for 
 
 ## Compatibility limits
 
-- Budget about 5 KB free in BASIC before launch. The loader and game occupy at most 4,061 bytes, depending on alignment. BASIC needs additional working room. DROP tests for 3,750 bytes free **after** loading. BASIC can run out of space before it reaches that test. If memory is short, stop. Never raise HIMEM to force a fit.
+- Budget about 5 KB free in BASIC before launch. The loader and game occupy at most 4,062 bytes, depending on alignment. BASIC needs additional working room. DROP tests for 3,750 bytes free **after** loading. BASIC can run out of space before it reaches that test. If memory is short, stop. Never raise HIMEM to force a fit.
 - If you see **CHECK CARGO** or a disk error, check that drive 1 has the matching disk with CARGO.DO. Use a known good copy.
 - A hook warning means the loader could not verify its environment. Leave the hooks alone. There is no fallback to a fixed address.
 - The protection assumes installed programs have properly reserved their memory. Software hidden below HIMEM in BASIC's free space, patches outside the checked ranges, and residents that depend on fixed RAM file addresses remain risks. BASIC can move files as programs change size. Starting Disk BASIC itself can affect an existing installation. DROP has no control over that step.

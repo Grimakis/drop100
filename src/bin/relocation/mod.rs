@@ -31,9 +31,15 @@ fn disk() {
         &fs::read("build/WRITE.BA").unwrap(),
     );
     enter_basic(&mut m);
-    for s in ["SCREEN 1", "WIDTH 80", "LOAD\"DROP\"", "SAVE\"1:DROP\""] {
+    for s in ["SCREEN 1", "WIDTH 80", "LOAD\"DROP\""] {
         type_line(&mut m, s);
+        advance(&mut m, 150);
+        assert!(!text(&m).contains("Error"), "{}", text(&m));
     }
+    // Catch missed shift/quote keystrokes before SAVE can write an empty program.
+    let loader = fs::read("build/DROP.BA").unwrap();
+    assert!(get(&m, word(&m, 0xf67c), loader.len() as u16) == loader);
+    type_line(&mut m, "SAVE\"1:DROP\"");
     advance(&mut m, 16000);
     type_line(&mut m, "RUN\"WRITE\"");
     advance(&mut m, 18000);

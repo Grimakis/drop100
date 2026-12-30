@@ -277,7 +277,45 @@ fn check_board(m: &Machine, a: &Map) {
     assert_eq!(text[541..549], preview[..8]);
     assert_eq!(text[621..629], preview[8..]);
 }
+// Exercise the native scoring routine one row at a time, including
+// further clears after the cap. Check the actual DVI digits at every level.
+fn progression(base: &Machine, a: &Map) {
+    let mut m = base.clone();
+    for rows in 0..=505u16 {
+        if rows != 0 {
+            write(&mut m, a["removed"], &[1]);
+            call(&mut m, a["account"]);
+        }
+        let level = (1 + rows / 5).min(100) as u8;
+        let ticks = match level {
+            1..=25 => 112 + (25 - level) * 3,
+            26..=50 => 62 + (50 - level) * 2,
+            _ => 12 + (100 - level),
+        };
+        assert_eq!(m.peek_memory(a["level"]), level);
+        assert_eq!(m.peek_memory(a["speed"]), ticks);
+        assert_eq!(m.peek_memory(a["quota"]), 5 - (rows % 5) as u8);
+        if rows % 5 == 0 {
+            call(&mut m, a["timer"]);
+            assert_eq!(m.peek_memory(a["gravity"]), ticks);
+            call(&mut m, a["instruments"]);
+            call(&mut m, a["fence"]);
+            assert_eq!(
+                &m.dvi().unwrap().text()[1212..1215],
+                format!("{level:03}").as_bytes()
+            );
+        }
+    }
+    debug::set_pc(&mut m, a["newgame"]);
+    advance(&mut m, 250);
+    assert_eq!(m.peek_memory(a["speed"]), 184);
+    assert_eq!(m.peek_memory(a["level"]), 1);
+    assert_eq!(&m.dvi().unwrap().text()[1212..1215], b"001");
+    println!("100 gravity levels, CRT digits, cap and restart OK");
+}
+
 fn routines(base: &Machine, a: &Map) {
+    progression(base, a);
     let mut m = base.clone();
     // Independent clockwise coordinate transform, including occupied-cell rejection.
     for (piece, shape) in [
@@ -430,7 +468,7 @@ fn verify(mut m: Machine, a: &Map, model: &str) {
     assert_eq!(get(&m, a["score"], 6), b"001770");
     assert_eq!(m.peek_memory(a["level"]), 2);
     assert_eq!(m.peek_memory(a["chain"]), 2);
-    assert_eq!(m.peek_memory(a["speed"]), 155);
+    assert_eq!(m.peek_memory(a["speed"]), 181);
     m = base.clone();
     tap(&mut m, 1 | 4 | 8); // A + W + S
     assert_eq!(m.peek_memory(a["sound"]), 1);

@@ -72,7 +72,6 @@ write(24,62,'SPEAKER  ON ')
 data = dict(panel=b'\x1bd\x1bQ\x1bU\x1bV'+layout.compile_screen(screen),
             goodbye=b'\x1bW\x1bq\x1bE\x1bU\x1bP',
             shapes=points, previews=previews, tiles=tiles,
-            rates=bytes([184,155,130,108,89,72,57,44,33,24,17,12]),
             initial=b'000000', intro=layout.pos(20,4)+b'\x1bp SPACE TO START \x1bq',
             on=layout.pos(24,71)+b'ON ', off=layout.pos(24,71)+b'OFF')
 for name,s in [('runmsg','IN TRANSIT'),('paused','P TO RESUME'),('confirm','QUIT?  Y / N'),

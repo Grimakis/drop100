@@ -12,7 +12,7 @@ Open [Play.command](Play.command) from Finder in this workspace, or run `make pl
 
 ![Dock gameplay captured on the Model 100 and DVI emulator](docs/game.png)
 
-The seven tetrominoes arrive in shuffled bags. Fill a 12-crate row to dispatch it. Each placement scores 10 points. Multiple rows and consecutive dispatches earn bonuses. The shift best lasts until you exit.
+The seven tetrominoes arrive in shuffled bags. Fill a 12-crate row to dispatch it. Each placement scores 10 points. Multiple rows and consecutive dispatches earn bonuses. Every five rows, the cargo falls a little faster. Level 100 starts at 495 rows and keeps the top speed for the rest of the shift. The shift best lasts until you exit.
 
 | Keys | Action |
 |---|---|

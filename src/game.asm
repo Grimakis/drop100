@@ -114,7 +114,7 @@ newgame:
     STA level
     MVI A,5
     STA quota
-    LDA rates
+    MVI A,184
     STA speed
     LXI H,runmsg
     CALL stream
