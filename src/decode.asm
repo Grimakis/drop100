@@ -9,6 +9,27 @@
     INX H
     MOV H,M
     MOV L,A
+    ; Accumulate two rolling byte sums over the encoded disk stream.
+    PUSH D
+    PUSH B
+    PUSH H
+    LXI D,0
+sumloop:
+    MOV A,E
+    ADD M
+    MOV E,A
+    ADD D
+    MOV D,A
+    INX H
+    DCR B
+    .hex 0000
+    JNZ sumloop
+    XCHG
+    SHLD sums
+    POP H
+    POP B
+    POP D
+    .hex 00
 pair:
     MOV A,M
     INX H

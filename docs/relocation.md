@@ -14,7 +14,9 @@ Three approaches informed the prototype.
 
 [The generator](../tools/relocate.py) builds a separate BASIC container from the same assembly as DROP.CO. The fixed-only HIMEM guard lives in [fixed.asm](../src/fixed.asm). The shared entry still checks for 80 columns. BASIC checks MAXRAM = E397h, HIMEM at or below MAXRAM, F5F6h–F604h and FADAh–FB39h against fresh Disk BASIC boots on both models, then free space. This is a conservative compatibility check. It cannot enumerate all resident software.
 
-The [41-byte decoder](../src/decode.asm) lives in a 42-byte integer array. BASIC patches its three branch targets and passes the game page and a string descriptor through CALL. Each of 33 records represents 96 bytes. A through P encode nibbles. Q in the high position adds the destination page to the low nibble. The 381 marked bytes are the high bytes of internal addresses. Numeric ROM and I/O references stay fixed. The page alignment preserves low-byte indexing. The last record pads through 0C5Fh. No gameplay logic runs in the interpreter.
+The 913-byte BAY.BA reads CARGO.DO from drive 1 using sequential LINE INPUT. This replaces the 7,872-byte single-file prototype. Keeping the encoded data on disk saves 6,959 bytes of BASIC program space. Disk overhead and startup time are the tradeoffs. Launches read the data again each time. Both fresh ROM boots took about 15 emulated seconds to reach the title. The harness measured 14.8 seconds from the end of the command helper, which waits 250 ms after playback. It polls every 100 ms. The file is closed before gameplay.
+
+The [67-byte decoder](../src/decode.asm) lives in a 68-byte integer array. The generator packs the decoder and exact hook bytes into one quoted literal with a byte bias to avoid control delimiters. BASIC patches four branch targets and one checksum address, then passes the game page and a string descriptor through CALL. Each of 33 records represents 96 bytes. A through P encode nibbles. Q in the high position adds the destination page to the low nibble. The 381 marked bytes are the high bytes of internal addresses. Numeric ROM and I/O references stay fixed. The page alignment preserves low-byte indexing. The last record pads through 0C5Fh. The loader verifies record lengths and rechecks the array addresses. The decoder tracks a running byte sum and a sum of those sums, each modulo 256. BASIC checks the pair against a build-time constant before calling the game. This catches common data errors, with possible collisions. Use a trusted disk image. No gameplay logic runs in the interpreter.
 
 | Offset from the first aligned page in G% | Use |
 |---|---|
@@ -24,20 +26,20 @@ The [41-byte decoder](../src/decode.asm) lives in a 42-byte integer array. BASIC
 | 0E00–0EE3 | Rendered board, 228 bytes |
 | 0F00–0F40 | State, 65 bytes |
 
-G% holds 3,905 bytes plus up to 255 bytes for alignment. BASIC supplies the stack. The wrapper pays for portability by retaining the encoded program during play. Plain CLEAR on normal return releases variables and arrays without specifying a new HIMEM. BAY neither installs interrupt handlers nor writes a high-memory launcher.
+G% holds 3,905 bytes plus up to 255 bytes for alignment. BASIC supplies the stack. On stock boots the first free address moved from 8004h to 9450h during play, a 5,196-byte increase. Of this, BASIC variables and arrays account for 4,285 bytes. The program adds 911 bytes because the empty program already occupies two bytes. This measures the BASIC allocation pointer, excluding stack and temporary string usage. Leave headroom for the 4,800-byte free-space test after loading. Plain CLEAR on normal return releases variables and arrays without specifying a new HIMEM. BAY neither installs interrupt handlers nor writes a high-memory launcher.
 
 ## Verification
 
-Run `make relocate` with the [usual sibling repositories](../README.md), Node and sibling VSC-M100-BASIC at `5dc15a45aa76cf402c1e68a4f1eb0afe345910cb`. Build the CLI there with `npm ci` and `npm run build`. The generator writes BAY.DO and BAY.BA under build. The emulator formats a blank in-memory data disk and uses Disk BASIC SAVE to create BAY.DAT. No user RAM image or physical disk is opened. The project distributes no system ROMs.
+Run `make relocate` with the [usual sibling repositories](../README.md), Node and sibling VSC-M100-BASIC at `5dc15a45aa76cf402c1e68a4f1eb0afe345910cb`. Build the CLI there with `npm ci` and `npm run build`. The generator tokenizes BAY.template.DO and fills the literal in BAY.BA. The template is incomplete by design. The emulator formats a blank in-memory data disk and saves BAY using Disk BASIC. A build-only WRITE.BA uses PRINT # to write the 33 records to CARGO.DO. Only BAY and CARGO ship on the disk. No user RAM image or physical disk is opened. The project distributes no system ROMs.
 
 The build compared all 85 possible page origins from 8000h through D400h with independent assemblies. These are arithmetic checks. Actual closed-loop launches in [the test harness](../src/bin/relocation/mod.rs) gave the following results on **both** system ROMs.
 
 | Fixture | HIMEM | Game base | Last state byte |
 |---|---|---|---|
-| Fresh Disk BASIC, disk RUN | E397 | A000 | AF40 |
-| Disk RUN with existing DROP at C000 | C000 | A500 | B440 |
-| RAM RUN with existing DROP at C000 | BB53 | A100 | B040 |
+| Fresh Disk BASIC, disk RUN | E397 | 8500 | 9440 |
+| Disk RUN with existing DROP at C000 | C000 | 8A00 | 9940 |
+| RAM RUN with existing DROP at C000 | BB53 | 8600 | 9540 |
 
 The two occupied fixtures use different amounts of RAM file storage. They seed the entire reservation through E396h with a pattern and the fixed M3 body, then compare it byte for byte. Each runs twice, checks the native image, exercises movement, rotation and hard drop, compares the DVI character plane with game state and verifies the score. Tests check HIMEM, monitored hooks, display dimensions, array release, disk contents and saved KEEP.BA, NOTES.DO and TOOL.CO. After MENU the directory must point at the correct text and machine-language data. File contents survive even when addresses change.
 
-The disposable unsaved BASIC line survived RAM RUN in these fixtures. Disk RUN replaced it. Always save work first. A Model 100 with HIMEM B000h and too little free space refused to play. A 102 with one changed byte at F600h behind a RET also refused. These tests cover a passive reservation and a hook mismatch. They do not demonstrate coexistence with every executing extension.
+The disposable unsaved BASIC line survived RAM RUN in these fixtures. Disk RUN replaced it. Always save work first. An additional Model 100 test launched twice at 8500h with HIMEM 9C00h and a 100-byte notes fixture. HIMEM 9600h left too little memory and the loader refused to play. Flipping one bit in the first disk record also caused a refusal before the game ran. A 102 with one changed byte at F600h behind a RET also refused. These tests cover a passive reservation and a hook mismatch. They do not demonstrate coexistence with every executing extension.

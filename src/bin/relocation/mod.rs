@@ -24,11 +24,21 @@ fn disk() {
         RamFileKind::Basic,
         &fs::read("build/BAY.BA").unwrap(),
     );
+    install(
+        &mut m,
+        "WRITE",
+        RamFileKind::Basic,
+        &fs::read("build/WRITE.BA").unwrap(),
+    );
     enter_basic(&mut m);
     for s in ["SCREEN 1", "WIDTH 80", "LOAD\"BAY\"", "SAVE\"1:BAY\""] {
         type_line(&mut m, s);
     }
     advance(&mut m, 16000);
+    type_line(&mut m, "RUN\"WRITE\"");
+    advance(&mut m, 18000);
+    eprintln!("{}", text(&m));
+    assert!(text(&m).contains("WRITTEN"));
     fs::write("build/BAY.DAT", m.dvi().unwrap().disk_image(1).unwrap()).unwrap();
 }
 
@@ -53,6 +63,15 @@ fn basic(m: &Machine, mut p: u16) -> Vec<u8> {
 }
 
 fn play(m: &mut Machine) -> u16 {
+    let initial_cycles = m.cycles();
+    for _ in 0..250 {
+        if text(m).contains("SPACE TO START") {
+            break;
+        }
+        advance(m, 100);
+    }
+    let wait = (m.cycles() - initial_cycles) * 1000 / u128::from(CPU_CLOCK_HZ);
+    advance(m, 300);
     assert!(
         text(m).contains("SPACE TO START"),
         "{} {:?}",
@@ -79,6 +98,12 @@ fn play(m: &mut Machine) -> u16 {
             (n, base + u16::from_str_radix(v, 16).unwrap())
         })
         .collect();
+    assert!(word(m, 0xfbb6) - word(m, 0xfbb2) < 4800);
+    println!(
+        "title after ~{wait} ms from keyboard playback completion, game end {:04X} arrays+variables {}",
+        word(m, 0xfbb6),
+        word(m, 0xfbb6) - word(m, 0xfbb2)
+    );
     assert!(base >= word(m, 0xfbb4) && a["state_end"] <= word(m, 0xfbb6));
     for key in [64, 1, 32, 64] {
         tap(m, key);
@@ -93,7 +118,20 @@ fn play(m: &mut Machine) -> u16 {
 }
 
 fn scenario(model: &str, top: u16, n: u16, ram: bool, refusal: &str) {
-    let disk = fs::read("build/BAY.DAT").unwrap();
+    let mut disk = fs::read("build/BAY.DAT").unwrap();
+    if refusal == "CHECK CARGO" {
+        let source = fs::read_to_string("build/WRITE.DO").unwrap();
+        let first = source
+            .lines()
+            .nth(3)
+            .unwrap()
+            .split('"')
+            .nth(1)
+            .unwrap()
+            .as_bytes();
+        let pos = disk.windows(24).position(|b| b == &first[..24]).unwrap();
+        disk[pos + 4] ^= 1;
+    }
     let mut m = menu(model, Some(disk.clone()));
     let ba = fs::read("build/BAY.BA").unwrap();
     if ram {
@@ -145,17 +183,18 @@ fn scenario(model: &str, top: u16, n: u16, ram: bool, refusal: &str) {
     let settings = |m: &Machine| (get(m, 0xf5f4, 17), get(m, 0xfada, 96), get(m, 0xf63b, 2));
     let original = settings(&m);
     let command = if ram { "RUN\"BAY\"" } else { "RUN\"1:BAY\"" };
+
     type_line(&mut m, command);
-    advance(&mut m, 15000);
     if refusal.is_empty() {
         let base = play(&mut m);
         assert!(get(&m, top, 0xe397 - top) == resident);
         assert_eq!(settings(&m), original);
         type_line(&mut m, "RUN");
-        advance(&mut m, 6000);
+
         assert_eq!(play(&mut m), base);
         println!("M{model} {command} HIMEM {top:04X} base {base:04X}");
     } else {
+        advance(&mut m, 22000);
         assert!(text(&m).contains(refusal), "{}", text(&m));
         println!("M{model} HIMEM {top:04X} refused: {refusal}");
     }
@@ -183,11 +222,14 @@ fn stock(model: &str) {
     let mut m = menu(model, Some(fs::read("build/BAY.DAT").unwrap()));
     enter_basic(&mut m);
     let top = word(&m, 0xf5f4);
+    let initial = word(&m, 0xfbb6);
     type_line(&mut m, "RUN\"1:BAY\"");
-    advance(&mut m, 15000);
     let base = play(&mut m);
+    let loader_growth = word(&m, 0xfbb6) - initial;
+    assert!(loader_growth <= 1024);
+    println!("BASIC growth after exit: {loader_growth} bytes");
     assert_eq!(word(&m, 0xf5f4), top);
-    println!("M{model} stock HIMEM {top:04X} base {base:04X}");
+    println!("M{model} initial {initial:04X} stock HIMEM {top:04X} base {base:04X}");
 }
 
 pub(super) fn run() {
@@ -197,6 +239,8 @@ pub(super) fn run() {
         scenario(model, 0xc000, 1300, false, "");
         scenario(model, 0xbb53, 260, true, "");
     }
-    scenario("100", 0xb000, 100, false, "DROP NEEDS MORE RAM");
+    scenario("100", 0x9c00, 100, false, "");
+    scenario("100", 0xc000, 100, false, "CHECK CARGO");
+    scenario("100", 0x9600, 100, false, "DROP NEEDS MORE RAM");
     scenario("102", 0xc000, 400, false, "CHECK DISK BASIC AND HOOKS");
 }
