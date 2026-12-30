@@ -8,15 +8,15 @@ use std::{
     io::{Read, Write},
 };
 const KEYS: [(u8, u8); 12] = [
-    (5, 4),
-    (5, 5),
-    (5, 6),
-    (5, 7),
+    (1, 0), // A
+    (1, 2), // D
+    (2, 1), // W
+    (1, 1), // S
     (0, 0),
     (0, 1),
     (6, 0),
     (3, 1),
-    (1, 1),
+    (0, 6), // M
     (2, 0),
     (2, 5),
     (0, 5),
@@ -417,7 +417,8 @@ fn verify(mut m: Machine, a: &Map, model: &str) {
     assert_eq!(m.peek_memory(a["chain"]), 2);
     assert_eq!(m.peek_memory(a["speed"]), 155);
     m = base.clone();
-    tap(&mut m, 1 | 32 | 8);
+    tap(&mut m, 1 | 4 | 8); // A + W + S
+    assert_eq!(m.peek_memory(a["sound"]), 1);
     assert_eq!(m.peek_memory(a["x"]), 3);
     assert_eq!(m.peek_memory(a["turn"]), 1);
     assert!(m.peek_memory(a["y"]) > 0);

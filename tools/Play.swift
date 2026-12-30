@@ -58,7 +58,7 @@ final class DockView: NSView {
     var held: UInt16 = 0
     var pressed: UInt16 = 0
     var timer: Timer?
-    let codes: [UInt16] = [123,124,126,125,6,7,49,35,1,12,16,45]
+    let codes: [UInt16] = [0,2,13,1,6,7,49,35,46,12,16,45]
     override var acceptsFirstResponder: Bool { true }
     override func keyDown(with event: NSEvent) {
         if let i = codes.firstIndex(of: event.keyCode), !event.isARepeat {
@@ -83,7 +83,7 @@ final class DockView: NSView {
         if window?.isKeyWindow != true { held = 0; pressed = 0 }
         var value = (held | pressed).littleEndian
         if smoke {
-            value = [5:64, 17:1, 23:32, 31:64, 45:512, 55:1024][frameIndex] ?? 0
+            value = [5:64, 14:1, 18:4, 22:8, 26:2, 31:64, 45:512, 55:1024][frameIndex] ?? 0
             frameIndex += 1
             precondition(frameIndex < 100)
         }

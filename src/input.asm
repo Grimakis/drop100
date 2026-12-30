@@ -27,11 +27,43 @@ elapsed:
     STA 0xffaa
     IN 0xb9
     MOV B,A
-    MVI A,223
+    ; PA1 returns A, S, D in bits 0..2. Preserve the game action masks.
+    PUSH D
+    MVI A,253
     OUT 0xb9
     IN 0xe8
     CMA
-    ANI 240
+    MOV D,A
+    ANI 1
+    RLC
+    RLC
+    RLC
+    RLC
+    MOV C,A
+    MOV A,D
+    ANI 4
+    RLC
+    RLC
+    RLC
+    ORA C
+    MOV C,A
+    MOV A,D
+    ANI 2
+    RRC
+    RRC
+    ORA C
+    MOV C,A
+    POP D
+    ; W on PA2 bit 1
+    MVI A,251
+    OUT 0xb9
+    IN 0xe8
+    CMA
+    ANI 2
+    RRC
+    RRC
+    RRC
+    ORA C
     MOV C,A
     MVI A,254
     OUT 0xb9
@@ -61,7 +93,7 @@ elapsed:
     MOV A,B
     OUT 0xb9
     EI
-    ; bits 0..7 Z X Space P Left Right Up Down
+    ; bits 0..7 Z X Space P A D W S
     LDA held
     CMA
     ANA C
@@ -80,17 +112,21 @@ elapsed:
     CMA
     ANI 33
     MOV C,A
-    MVI A,253
-    OUT 0xb9
-    IN 0xe8
-    CMA
-    ANI 2
-    ORA C
-    MOV C,A
     MVI A,254
     OUT 0xb9
     IN 0xe8
     CMA
+    ; M and N share PA0 bits 6 and 5.
+    PUSH D
+    MOV D,A
+    ANI 64
+    RLC
+    RLC
+    RLC
+    ORA C
+    MOV C,A
+    MOV A,D
+    POP D
     ANI 32
     RLC
     ORA C
@@ -98,7 +134,7 @@ elapsed:
     MOV A,B
     OUT 0xb9
     EI
-    ; bits 0,1,5,6 Q S Y N
+    ; bits 0,1,5,6 Q M Y N
     LDA aux
     CMA
     ANA C

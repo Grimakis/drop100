@@ -58,8 +58,10 @@ write(7,4,'SHIFT BEST')
 write(4,57,' NEXT CARGO'.ljust(16),True)
 for y in [6,7]:
     write(y,57,' '*16)
-write(12,57,'Z / X     TURN ')
-write(15,57,'UP        TURN ')
+for y, legend in enumerate(['A / D     SHIFT', 'W / X   TURN CW', 'Z      TURN CCW',
+                            'S         LOWER', 'SPACE      DROP', 'P         PAUSE',
+                            'M         SOUND', 'Q          QUIT'], 11):
+    write(y,57,legend.ljust(16))
 write(20,4,' '*16)
 write(21,4,' '*16)
 write(24,4,'DOCK  07')

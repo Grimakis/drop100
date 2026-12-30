@@ -12,10 +12,10 @@ The seven tetrominoes arrive in shuffled bags. Fill a 12-crate row to dispatch i
 
 | Keys | Action |
 |---|---|
-| Left / Right | Shift, hold to repeat |
-| Z / X or Up | Rotate counterclockwise / clockwise |
-| Down / Space | Lower / place instantly |
-| P / S | Pause or resume / toggle game clicks |
+| A / D | Move left / right, hold to repeat |
+| Z / W or X | Rotate counterclockwise / clockwise |
+| S / Space | Lower / place instantly |
+| P / M | Pause or resume / toggle game clicks |
 | Q then Y or N | Quit or cancel |
 
 ## Earlier M0 and M1 experiment
