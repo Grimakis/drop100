@@ -34,3 +34,8 @@ build/Play: tools/Play.swift
 
 play: game build/Play
 	./build/Play
+
+.PHONY: relocate
+relocate: game
+	python3 tools/relocate.py
+	target/release/drop relocate

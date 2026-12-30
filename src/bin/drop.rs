@@ -48,7 +48,10 @@ fn text(m: &Machine) -> String {
         .collect::<Vec<_>>()
         .join(" ")
 }
-fn boot(model: &str, disk: Option<Vec<u8>>) -> Machine {
+#[path = "relocation/mod.rs"]
+mod relocation;
+
+fn menu(model: &str, disk: Option<Vec<u8>>) -> Machine {
     let read = |f: &str| fs::read(format!("../rust-m100-core/roms/dvi/{f}")).unwrap();
     let mut d = Dvi::new(read("m40.rom"), read("m17.rom")).unwrap();
     d.mount(0, Some(read("DVI.DAT"))).unwrap();
@@ -64,10 +67,17 @@ fn boot(model: &str, disk: Option<Vec<u8>>) -> Machine {
     m.set_dvi(Some(d));
     m.reset();
     m.run_cycles(40_000_000);
+    m
+}
+fn enter_basic(m: &mut Machine) {
     m.set_key(MatrixKey::new(6, 7).unwrap(), true);
-    advance(&mut m, 70);
+    advance(m, 70);
     m.release_keys();
-    advance(&mut m, 500);
+    advance(m, 500);
+}
+fn boot(model: &str, disk: Option<Vec<u8>>) -> Machine {
+    let mut m = menu(model, disk);
+    enter_basic(&mut m);
     for s in ["CLEAR 256,49152", "SCREEN 1", "WIDTH 80"] {
         type_line(&mut m, s);
     }
@@ -93,7 +103,7 @@ fn load(m: &mut Machine) {
         m.registers()
     );
 }
-fn disk() {
+fn formatted() -> Vec<u8> {
     let mut m = boot("100", Some(vec![0; 184320]));
     type_line(&mut m, "RUN\"0:FORMAT\"");
     advance(&mut m, 2300);
@@ -103,8 +113,10 @@ fn disk() {
     advance(&mut m, 18000);
     eprintln!("{}", text(&m));
     assert!(text(&m).contains("FORMAT COMPLETE"));
-    let image = m.dvi().unwrap().disk_image(1).unwrap().to_vec();
-    let mut m = boot("100", Some(image));
+    m.dvi().unwrap().disk_image(1).unwrap().to_vec()
+}
+fn disk() {
+    let mut m = boot("100", Some(formatted()));
     let co = fs::read("build/DROP.CO").unwrap();
     debug::load_ram(&mut m, 49152, &co[6..]).unwrap();
     type_line(
@@ -133,6 +145,9 @@ fn disk() {
 }
 fn main() {
     let args = std::env::args().collect::<Vec<_>>();
+    if args[1] == "relocate" {
+        return relocation::run();
+    }
     if args[1] == "disk" {
         return disk();
     }

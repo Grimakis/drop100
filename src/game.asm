@@ -1,11 +1,4 @@
-; DROP100. Disk BASIC, SCREEN 1, WIDTH 80, CLEAR 256,49152.
-entry:
-    LDA 0xf5f5
-    CPI 192
-    RNZ
-    LDA 0xf5f4
-    ORA A
-    RNZ
+; Common entry after the selected loader owns the workspace.
     LDA 0xf63c
     CPI 80
     RNZ

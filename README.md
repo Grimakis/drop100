@@ -1,5 +1,9 @@
 # DROP100  /  Central Freight
 
+## Playing with resident software
+
+If 49152 is occupied, use the [relocatable prototype](releases/relocatable/README.md) and [BAY.DAT](releases/relocatable/BAY.DAT). Save your BASIC program first. Disk BASIC `RUN"1:BAY"` replaces the current program and leaves HIMEM unchanged. [Research and emulator checks](docs/relocation.md)
+
 ## Play the M3 build
 
 Open [Play.command](Play.command) from Finder in this workspace, or run `make play`. Press **Space** to start. This launches a fresh Model 100 and DVI in the local emulator. The Mac window sends keys and displays the guest framebuffer. The entire game runs on the emulated 8085.
