@@ -201,12 +201,49 @@ fn call(m: &mut Machine, addr: u16) -> bool {
     }
     panic!("routine {addr:x} timed out")
 }
+fn tile(m: &Machine, a: &Map) -> u8 {
+    m.peek_memory(a["tiles"] + u16::from(m.peek_memory(a["piece"])))
+}
+
+fn check_tiles(base: &Machine, a: &Map) {
+    let mut seen = std::collections::HashSet::new();
+    for id in 0..7 {
+        let mut m = base.clone();
+        write(&mut m, a["upcoming"], &[id]);
+        call(&mut m, a["instruments"]);
+        call(&mut m, a["fence"]);
+        let video = m.dvi().unwrap().text();
+        let ink = video[541..549]
+            .iter()
+            .chain(&video[621..629])
+            .copied()
+            .filter(|&c| c != 32)
+            .collect::<Vec<_>>();
+        assert_eq!(ink.len(), 8);
+        assert!(seen.insert(ink[0]));
+        assert!(ink.iter().all(|&c| c == ink[0]));
+        debug::set_pc(&mut m, a["spawn"]);
+        advance(&mut m, 120);
+        assert_eq!(tile(&m, a), ink[0]);
+        check_board(&m, a);
+        tap(&mut m, 32);
+        check_board(&m, a);
+        tap(&mut m, 64);
+        check_board(&m, a);
+        let locked = get(&m, a["desired"], 228)
+            .into_iter()
+            .filter(|&c| c != 32)
+            .collect::<Vec<_>>();
+        assert_eq!(locked, vec![ink[0]; 4]);
+    }
+}
+
 fn check_board(m: &Machine, a: &Map) {
     let mut plane = get(m, a["desired"], 228);
     if m.peek_memory(a["mode"]) == 0 {
         for i in get(m, a["cells"], 4) {
             assert_eq!(plane[i as usize], 32);
-            plane[i as usize] = 239;
+            plane[i as usize] = tile(m, a);
         }
     }
     assert_eq!(plane, get(m, a["shadow"], 228));
@@ -351,6 +388,7 @@ fn verify(mut m: Machine, a: &Map, model: &str) {
     check_board(&m, a);
     measure(&m, a, model);
     routines(&m, a);
+    check_tiles(&m, a);
     let base = m.clone();
     // Release and re-press faster than gravity, then hold rotation for 300 ms.
     for _ in 0..3 {
@@ -503,7 +541,11 @@ fn measure(base: &Machine, a: &Map, model: &str) {
                 let video = m.dvi().unwrap().text();
                 if (0..228usize).all(|i| {
                     let pos = (i / 12 + 3) * 80 + 28 + i % 12 * 2;
-                    let ink = if cells.contains(&(i as u8)) { 239 } else { 32 };
+                    let ink = if cells.contains(&(i as u8)) {
+                        tile(&m, a)
+                    } else {
+                        32
+                    };
                     video[pos..pos + 2] == [ink, ink]
                 }) {
                     break;

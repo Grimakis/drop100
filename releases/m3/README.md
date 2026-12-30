@@ -19,7 +19,9 @@ Double-click [Play.command](../../Play.command) in Finder or run `make play` in 
 | S | Toggle the game's rotation and placement clicks |
 | Q | Request exit. Y confirms and N cancels. |
 
-The solid cargo is yours to move. Patterned crates are fixed. The next load appears on the right. Each shuffled group contains I, O, T, J, L, S and Z exactly once. When the next load cannot enter, the bay is full. Press Space for another shift. The best score survives retries in the same session and resets on exit.
+Each shape keeps its own M17 character from preview through placement. The next load appears on the right. Each shuffled group contains I, O, T, J, L, S and Z exactly once. When the next load cannot enter, the bay is full. Press Space for another shift. The best score survives retries in the same session and resets on exit.
+
+![The seven cargo patterns and their hexadecimal codes](../../docs/tiles.png)
 
 Every placement earns 10. Dispatching one, two, three or four rows adds 100, 400, 900 or 1,600 points. Each prior consecutive scoring placement adds another 50. A placement with no dispatch breaks the chain. Every fifth row raises the speed, up to level 12.
 
@@ -30,7 +32,7 @@ Every placement earns 10. Dispatching one, two, three or four rows adds 100, 400
 **Use a fresh emulator for the verified procedure.** A physical Model 100 and Gotek have not been tested. On an existing machine, back up RAM and disks first. CLEAR discards BASIC variables. LOADM writes into memory before the game's entry checks run. Do not load if any resident extension or user data occupies the reservation, or if the storage layout is unknown. Never increase a lower HIMEM to make this fit.
 
 1. Mount the original 1984 system disk in drive 0 and DROP.DAT in drive 1. Boot a 32 KB Model 100 into Disk BASIC.
-2. On a clean test machine type each command below, waiting for Ok each time. Stop on any error. Check that LOADM reports Top 49152, End 52200, Exe 49152 before CALL.
+2. On a clean test machine type each command below, waiting for Ok each time. Stop on any error. Check that LOADM reports Top 49152, End 52201, Exe 49152 before CALL.
 
 ```basic
 CLEAR 256,49152

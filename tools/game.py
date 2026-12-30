@@ -28,9 +28,12 @@ labels['lines1'] = labels['lines'] + 2
 # Four normalized orientations per shape. Rotation preserves the bounding
 # box's top left, with horizontal wall kicks handled by the 8085.
 shapes = ['####', '##/##', '.#./###', '#../###', '..#/###', '.##/##.', '##./.##']
+# I, O, T, J, L, S, Z. One M17 code per load, repeated twice per cell.
+tiles = bytes([0xff, ord('#'), ord('X'), 0xe5, 0xe6, 0xef, 0x84])
+assert len(set(tiles)) == len(shapes)
 points = bytearray()
 previews = bytearray()
-for shape in shapes:
+for shape, tile in zip(shapes, tiles):
     rows = shape.split('/')
     for r in range(4):
         cells = [(x,y) for y,row in enumerate(rows) for x,c in enumerate(row) if c=='#']
@@ -39,7 +42,7 @@ for shape in shapes:
             points.extend([x,y])
         if r==0:
             for row in (rows+[''])[:2]:
-                previews.extend(b''.join(b'\xef\xef' if c=='#' else b'  ' for c in row).center(8))
+                previews.extend(b''.join(bytes([tile])*2 if c=='#' else b'  ' for c in row).center(8))
         rows = [''.join(row) for row in zip(*rows[::-1])]
 
 screen = layout.layout('dock')
@@ -63,7 +66,7 @@ write(24,4,'DOCK  07')
 write(24,62,'SPEAKER  ON ')
 data = dict(panel=b'\x1bd\x1bQ\x1bU\x1bV'+layout.compile_screen(screen),
             goodbye=b'\x1bW\x1bq\x1bE\x1bU\x1bP',
-            shapes=points, previews=previews, tiles=bytes([255,35,88,229,230,35,255]),
+            shapes=points, previews=previews, tiles=tiles,
             rates=bytes([184,155,130,108,89,72,57,44,33,24,17,12]),
             initial=b'000000', intro=layout.pos(20,4)+b'\x1bp SPACE TO START \x1bq',
             on=layout.pos(24,71)+b'ON ', off=layout.pos(24,71)+b'OFF')

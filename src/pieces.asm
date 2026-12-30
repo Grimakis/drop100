@@ -243,12 +243,21 @@ blocked:
 
 ; Active ink exists in desired only during the differential pass.
 paint:
-    MVI A,239
-    CALL stamp
+    CALL stamp_piece
     CALL render
     XRA A
     STA dirty
     MVI A,32
+    JMP stamp
+
+; Falling and settled crates share the same tile table.
+stamp_piece:
+    LDA piece
+    MOV E,A
+    MVI D,0
+    LXI H,tiles
+    DAD D
+    MOV A,M
 stamp:
     LXI D,cells
     LXI H,desired

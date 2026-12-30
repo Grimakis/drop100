@@ -15,28 +15,28 @@ The harness closes Left at 32 offsets separated by 317 requested CPU cycles, bot
 | Host and path | Median sample | Maximum sample | Median visible | Maximum visible |
 |---|---:|---:|---:|---:|
 | [100](input-100.csv) idle | 2.13 ms | 4.39 ms | 8.50 ms | 10.46 ms |
-| 100 turning | 2.46 ms | 3.72 ms | 23.79 ms | 25.79 ms |
-| [102](input-102.csv) idle | 2.13 ms | 6.59 ms | 12.27 ms | 15.16 ms |
-| 102 turning | 3.43 ms | 5.43 ms | 20.54 ms | 22.54 ms |
+| 100 turning | 2.46 ms | 3.72 ms | 24.50 ms | 26.50 ms |
+| [102](input-102.csv) idle | 2.13 ms | 6.34 ms | 12.40 ms | 15.00 ms |
+| 102 turning | 2.92 ms | 4.92 ms | 20.41 ms | 22.41 ms |
 
 ## M3 • Native game
 
-The seven tetrominoes have four normalized orientations each. The build generates coordinates and preview glyphs. The 8085 draws randomly without replacement from a bag using a 16-bit Galois LFSR advanced while waiting for Space. This is timing-dependent and repeatable with identical input. The collision routine validates four candidate indices before committing any position. Rotation tries the current origin, then horizontal offsets of −1, +1, −2 and −3. A failed descent locks immediately. A drop pressed during a lock before the new cargo is presented is discarded. A bottom-up compactor handles several rows in one pass. Scoring uses ASCII decimal carries. The six-digit score and three-digit shipment counter wrap at their field limits.
+The seven tetrominoes have four normalized orientations each. The build generates coordinates and previews from the [seven unique tile assignments](tiles.png). The harness verifies every shape retains its preview glyph while moving, rotating and after locking. The 8085 draws randomly without replacement from a bag using a 16-bit Galois LFSR advanced while waiting for Space. This is timing-dependent and repeatable with identical input. The collision routine validates four candidate indices before committing any position. Rotation tries the current origin, then horizontal offsets of −1, +1, −2 and −3. A failed descent locks immediately. A drop pressed during a lock before the new cargo is presented is discarded. A bottom-up compactor handles several rows in one pass. Scoring uses ASCII decimal carries. The six-digit score and three-digit shipment counter wrap at their field limits.
 
 The renderer temporarily stamps the live piece into the settled board, compares the entire bay with the shadow and removes the temporary ink from RAM. This preserves collision data. Changes on the same row share a cursor command. The instrument panel updates at spawn. No diagnostic readback runs in the frame loop. A final fence completes exit to the Disk BASIC caller.
 
 | Portable addresses | Purpose |
 |---|---|
-| C000–C6EB | 1,772 bytes of native code, entry C000h |
-| C6EC–CBE8 | 1,277 bytes of panel, shapes, preview, speed and UI data |
+| C000–C6EC | 1,773 bytes of native code, entry C000h |
+| C6ED–CBE9 | 1,277 bytes of panel, shapes, preview, speed and UI data |
 | D400–D4E3 | 228-byte settled board and temporary active layer |
 | D500–D5E3 | 228-byte shadow |
 | D600–D640 | 65 bytes of timer, key, bag, pose, score and game state |
 
-The body is 3,049 bytes and workspace totals 521 bytes. BASIC owns the stack below C000h. No dedicated stack is allocated or high-water mark established. CLEAR reserves more than the used region. The code checks HIMEM C000h and width 80 before touching workspace. These checks do not validate memory ownership before loading. See the [map](../releases/m3/drop.map) and [installation notes](../releases/m3/README.md).
+The body is 3,050 bytes and workspace totals 521 bytes. BASIC owns the stack below C000h. No dedicated stack is allocated or high-water mark established. CLEAR reserves more than the used region. The code checks HIMEM C000h and width 80 before touching workspace. These checks do not validate memory ownership before loading. See the [map](../releases/m3/drop.map) and [installation notes](../releases/m3/README.md).
 
 ## Verification
 
 Run `make check-game` for the game suite, `make test` to include the M1 benchmarks, or `make build/Play && ./build/Play --smoke` for the self-closing Mac window test. Disk generation formats a new in-memory drive 1 using the original FORMAT utility, then uses SAVEM. A fresh Model 100 loaded the file with LOADM, matched every byte and reached the start screen. The Model 102 tests used the CO payload directly.
 
-Both ROM runs checked all 28 orientations against independent coordinates, out-of-bounds and occupied positions, 100 shuffled bags, 200 randomized compactions, simultaneous keys, rapid taps, held movement, gravity, pause, confirmation, sound state, one through four rows, a two-placement chain, level progression, invalid entry conditions and two exits with relaunch. Forced positions and compaction cases use cloned RAM fixtures. In 240 keyboard-driven iterations per ROM the harness compared committed board, shadow, DVI text, preview, score and shipments. The 100 ran 239 hard drops and the 102 ran 240. Both restarted 13 times. The tests check intact executable bytes, vectors and original drive 0 contents on exit. The [screenshot](game.png) comes from the actual emulator framebuffer. The Mac smoke run completed start, move, rotate, drop and confirmed quit in 58 frame requests. Physical verification remains open.
+Both ROM runs checked all 28 orientations against independent coordinates, out-of-bounds and occupied positions, 100 shuffled bags, 200 randomized compactions, simultaneous keys, rapid taps, held movement, gravity, pause, confirmation, sound state, one through four rows, a two-placement chain, level progression, invalid entry conditions and two exits with relaunch. Forced positions and compaction cases use cloned RAM fixtures. In 240 keyboard-driven iterations per ROM the harness compared committed board, shadow, DVI text, preview, score and shipments. The 100 ran 240 hard drops and the 102 ran 238. Both restarted 13 times. The tests check intact executable bytes, vectors and original drive 0 contents on exit. The [screenshot](game.png) comes from the actual emulator framebuffer. The Mac smoke run completed start, move, rotate, drop and confirmed quit in 58 frame requests. Physical verification remains open.

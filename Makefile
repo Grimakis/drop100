@@ -25,6 +25,7 @@ disk: game
 check-game: disk
 	target/release/drop test 100
 	target/release/drop test 102
+	python3 tools/tiles.py
 	PYTHONPATH=tools python3 -c "import crt; crt.png('docs/game.png',open('build/game.raw','rb').read(),640,1280,960)"
 
 build/Play: tools/Play.swift

@@ -1,11 +1,5 @@
 lock:
-    LDA piece
-    MOV E,A
-    MVI D,0
-    LXI H,tiles
-    DAD D
-    MOV A,M
-    CALL stamp
+    CALL stamp_piece
     CALL click
     CALL compact
     CALL account
