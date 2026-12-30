@@ -1,0 +1,8 @@
+[package]
+name = "drop100-lab"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+model100-core = {path="../rust-m100-core/crates/model100-core"}
+model100-session = {path="../rust-m100-core/crates/model100-session"}
