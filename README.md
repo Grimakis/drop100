@@ -8,7 +8,7 @@ A falling-block puzzle game by **George M. Rimakis**, written in 8085 assembly f
 
 ## Play
 
-You’ll need 32 KB of RAM, an 80-column CRT, and about 5 KB free in Disk BASIC. Save your BASIC work first.
+You’ll need **at least 16 KB of RAM**, an 80-column CRT, and about 5 KB free in Disk BASIC. Save your BASIC work first.
 
 1. Boot Disk BASIC with your system disk.
 2. Mount a writable copy of the game disk in drive 1. Use the DVI image or the HFE, whichever your setup supports.

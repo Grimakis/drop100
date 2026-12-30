@@ -58,7 +58,7 @@ Run `make gotek` to build the disk in build/. The generator follows the DVI FORM
 ## Play from disk
 
 1. Back up RAM and save your current BASIC program. **Disk RUN replaces the current program and clears variables before DROP can check anything.** This applies even if the loader subsequently refuses to play.
-2. Start with an already working 32 KB Model 100 or 102 running stock 1984 Disk BASIC. Leave its system disk in drive 0. Mount [PLAY.DAT](PLAY.DAT) as the raw 184,320-byte data disk in drive 1. Use a copy or a separate disk. Writing a whole image over another disk destroys its files.
+2. Start with a Model 100 or 102 with at least 16 KB of RAM and about 5 KB free in stock 1984 Disk BASIC. Leave its system disk in drive 0. Mount [PLAY.DAT](PLAY.DAT) as the raw 184,320-byte data disk in drive 1. Use a copy or a separate disk. Writing a whole image over another disk destroys its files.
 3. At the BASIC prompt, enter the following command. Skip all fixed-build CLEAR, LOADM and CALL steps.
 
 ```basic
@@ -70,6 +70,8 @@ Choose a level and music. After Space, loading to **SPACE TO START** took about 
 No installation or RAM filename is required. [DROP.BA](DROP.BA) is included for emulator testing. If explicitly installed as a named RAM file, it stays installed and uses drive 1 for all disk files. Use the disk command above for automatic removal. Use the matching disk for this release. Music A loads MUSA.DO and music B loads MUSB.DO. Each file includes the game and its selected score. Do not mix versions or edit the tokenized loader.
 
 ## Compatibility limits
+
+- **Minimum installed RAM is 16 KB.** We tested the Model 100 in emulation with 16, 24 and 32 KB and the Tandy 102 with 32 KB. The 8 KB Model 100 could not launch the game. An 8 KB Model 100 with one Radio Shack 8 KB upgrade (26-3816) meets the minimum. [1984 Radio Shack catalog](https://www.worldradiohistory.com/Archive-Catalogs/Radio-Shack/Radio-Shack-1984-367.pdf#page=180)
 
 - Budget about 5 KB free in BASIC before launch. The loader and game occupy at most 4,093 bytes, depending on alignment. BASIC needs additional working room. DROP tests for 3,750 bytes free **after** loading. BASIC can run out of space before it reaches that test. If memory is short, stop. Never raise HIMEM to force a fit.
 - If you see **CHECK DISK** or a disk error, check that the selected drive has the matching disk with UI.DO and both game files. Use a known good copy.

@@ -13,4 +13,4 @@ Use a writable copy of [the DVI disk](DROP100-1.1.1.m100dvi.img). [HFE](DROP100-
 
 Save your BASIC work and boot Disk BASIC. With the game disk in drive 1, enter `RUN"1:DROP"`. For drive 0 use `RUN"0:DROP"`. See the [player guide](../relocatable/README.md) for controls and setup.
 
-The release targets the 32 KB Model 100 and 102 with stock DVI firmware. Verification uses emulated hardware. Physical testing remains open. [Checksums](SHA256SUMS) apply before saving scores.
+The minimum is 16 KB of installed RAM with stock DVI firmware. Emulator tests covered the Model 100 with 16, 24 and 32 KB and the Tandy 102 with 32 KB. Physical testing remains open. [Checksums](SHA256SUMS) apply before saving scores.
