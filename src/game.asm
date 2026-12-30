@@ -16,7 +16,7 @@
     LXI H,0x431d
     SHLD rng
     LXI H,panel
-    CALL stream
+    CALL show_panel
     LXI H,intro
     CALL stream
     LXI H,shadow

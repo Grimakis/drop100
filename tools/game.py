@@ -1,4 +1,5 @@
 """Build DROP.CO with the GTDVI assembler and data for the stock DVI."""
+import re
 import sys
 import struct
 from pathlib import Path
@@ -85,14 +86,39 @@ for name,y,x in [('pointspos',5,12),('bestpos',8,12),('linepos',12,12),('levelpo
 
 source = '\n'.join(Path('src/'+n+'.asm').read_text() for n in ['game','input','pieces','dock','render'])
 source += '\n'+Path('src/dvi.asm').read_text().split('; Isolated PA6')[0]
-for name,raw in data.items():
-    source += f'\n{name}:\n.hex {raw.hex()}00\n'
+def pack_panel(raw):
+    # This encoding is private to the initial screen. DVI receives the
+    # original byte stream, including all cursor and attribute commands.
+    assert not any(0 <= v < 27 or 128 <= v <= 152 for v in raw)
+    cursors = re.sub(rb'\x1bY([ -8])', lambda m: bytes([m[1][0]+96]), raw)
+    def run(m):
+        assert len(m[0]) <= 26
+        return bytes([len(m[0]), m[0][0]])
+    return re.sub(rb'(.)\1{2,}', run, cursors)
 
-def assemble(base, board, prologue):
+
+def program(compact):
+    coords = 'packed' if compact else 'coordinates'
+    text = source.replace('    ; @coordinates', Path(f'src/{coords}.asm').read_text())
+    assets = data.copy()
+    if compact:
+        assets.pop('panel')
+        assets['shapes'] = bytes(x | (y << 2) for x,y in zip(points[::2], points[1::2]))
+    else:
+        text = text.replace('CALL show_panel', 'CALL stream')
+    for name,raw in assets.items():
+        text += f'\n{name}:\n.hex {raw.hex()}00\n'
+    if compact:
+        text += Path('src/panel.asm').read_text()
+        text += '\npanel:\n.hex ' + pack_panel(data['panel']).hex() + '00\n'
+    return text
+
+
+def assemble(base, board, prologue, compact=False):
     labels = workspace(board)
     code = bytearray(base)
     refs = []
-    asm.assemble(prologue + '\n' + source, code, labels, '', refs)
+    asm.assemble(prologue + '\n' + program(compact), code, labels, '', refs)
     pages = []
     for addr, width, _, sym in refs:
         if sym in labels:
@@ -102,7 +128,11 @@ def assemble(base, board, prologue):
         else:
             value = int(sym, 0)
         code[addr:addr+width] = value.to_bytes(width, 'little')
-    assert len(code) <= board
+    if compact:
+        assert labels['show_panel'] <= board, labels['show_panel'] - base
+        assert len(code) <= labels['saved'], len(code) - base
+    else:
+        assert len(code) <= board
     return code[base:], labels, pages
 
 

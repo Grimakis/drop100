@@ -16,7 +16,7 @@ c7 f2 e6 e4 f4 e4 f8 e4 ea e4 ef e4 84 f3 d3 f3
 
 # Each resolved symbol gets one fixup. Leave numeric addresses alone.
 def image(origin):
-    return assemble(origin, origin + 0xd00, 'entry:')
+    return assemble(origin, origin + 0x900, 'entry:', compact=True)
 
 body, labels, pages = image(0)
 assert max(body[i] for i in pages) < 16
@@ -44,13 +44,22 @@ for pos,width,_,name in refs:
         stub[pos:pos+width] = int(name).to_bytes(width,'little')
 # D%(1) is the destination in LXI D.
 assert stub[:4]==bytes([0x4f,0x11,0,0])
+# Single-dimensional integer arrays have an eight-byte header on
+# both target ROMs. Check the predicted address before every game write.
+gap = ((len(stub)+1)//2)*2 + 8
+last = labels['state_end'] - gap - 1
 size = labels['state_end']+255
+for t in range(256):
+    p = (t+gap+255) & ~255
+    allocated = ((p-t+last)//2+1)*2
+    assert t+gap <= p and p+labels['state_end'] <= t+gap+allocated
+    assert allocated <= size
 # A damaged record can emit at most one byte per input byte. Even in
-# that case the last write must stay within the pre-board region.
+# that case the last write must stay within the game array.
 record_length = 194
-block = 171
+block = 166
 records = (len(body)+block-1)//block
-assert (records-1)*block + record_length <= labels['desired']
+assert (records-1)*block + record_length <= labels['state_end']
 assert size % 2 == 0
 # Declare every scalar before DIM. Adding one later would shift both arrays.
 # The program is already in BASIC memory when the free-space check runs.
@@ -89,11 +98,11 @@ lines = [
     f'1 S$="{"J"*len(bootstrap)}"',
     f'2 S$="{placeholder}"',
     '3 DEFINT A-Z:X!=PEEK(-2436)+256!*PEEK(-2435):IF MAXRAM<>58263 OR HIMEM>MAXRAM THEN 20',
-    '4 IF FRE(0)<4800 THEN PRINT "LOW RAM":GOTO 19',
-    f'5 P=0:T=0:I=0:W=PEEK(-2500):R=PEEK(-2501):DIM D({(len(stub)-1)//2}),G({size//2-1}):P=(VARPTR(G(0))+255)AND -256:T=VARPTR(D(0)):CALL X!+8,0,T:IF D(0)=0 THEN 20',
-    f'10 OPEN "1:CARGO.DO" FOR INPUT AS 1:FOR I=0 TO {records-1}:LINE INPUT #1,S$:IF LEN(S$)<>{record_length} THEN 21',
-    # D and G are adjacent fixed arrays. A new scalar would slide both.
-    '11 IF T<>VARPTR(D(0)) THEN 21',
+    '4 IF FRE(0)<3750 THEN PRINT "LOW RAM":GOTO 19',
+    f'5 P=0:T=0:I=0:W=PEEK(-2500):R=PEEK(-2501):DIM D({(len(stub)-1)//2}):T=VARPTR(D(0)):P=(T+{gap+255})AND -256:DIM G((P-T+{last})\\2):CALL X!+8,0,T:IF D(0)=0 THEN 20',
+    # D and G are adjacent. A new scalar would slide both.
+    f'10 OPEN "1:CARGO.DO" FOR INPUT AS 1:FOR I=0 TO {records-1}:LINE INPUT #1,S$:'
+    f'IF LEN(S$)<>{record_length} OR T+{gap}<>VARPTR(G(0)) THEN 21',
     f'12 D(1)=P+I*{block}:CALL T,PEEK(VARPTR(P)+1),VARPTR(S$):S$="":NEXT:CLOSE 1:IF D(7)<>CHECKSUM THEN 21',
     '13 SCREEN 1:WIDTH 80:CALL P:IF W=40 THEN WIDTH 40',
     '14 IF R=8 THEN SCREEN 0',

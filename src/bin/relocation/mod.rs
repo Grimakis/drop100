@@ -62,7 +62,8 @@ fn basic(m: &Machine, mut p: u16) -> Vec<u8> {
     lines
 }
 
-fn play(m: &mut Machine) -> u16 {
+fn wait_for_title(m: &mut Machine) -> Option<Machine> {
+    let mut loaded = None;
     let initial_cycles = m.cycles();
     // F67A holds the executing BASIC line. Sample the first observed
     // transitions only, since reading CARGO loops through lines 10-12.
@@ -72,6 +73,11 @@ fn play(m: &mut Machine) -> u16 {
         if [1, 5, 10, 11, 13].contains(&line) && line > last {
             println!("line {line} at {} ms", tick * 10);
             last = line;
+            if line == 13 {
+                // Capture after checksum verification but before the initial
+                // screen hands its memory over to the rendering buffers.
+                loaded = Some(m.clone());
+            }
         }
         if text(m).contains("SPACE TO START") {
             break;
@@ -86,8 +92,18 @@ fn play(m: &mut Machine) -> u16 {
         (text(m), String::from_utf8_lossy(&get(m, 0xfe00, 320))),
         m.registers()
     );
+    println!(
+        "title after ~{wait} ms from keyboard playback completion, game end {:04X} arrays+variables {}",
+        word(m, 0xfbb6),
+        word(m, 0xfbb6) - word(m, 0xfbb2)
+    );
+    loaded
+}
+
+fn play(m: &mut Machine, stock_model: Option<(&str, u16)>) -> u16 {
+    let loaded = wait_for_title(m);
     let mut body = fs::read("build/bay.bin").unwrap();
-    let base = (0x80u16..=0xd4)
+    let base = (0x80u16..=0xd8)
         .map(|p| p << 8)
         .find(|&p| get(m, p, 8) == body[..8])
         .unwrap();
@@ -97,7 +113,13 @@ fn play(m: &mut Machine) -> u16 {
     {
         body[index.parse::<usize>().unwrap()] += (base >> 8) as u8;
     }
-    assert_eq!(get(m, base, body.len() as u16), body);
+    assert!(
+        get(
+            &loaded.expect("missed pre-entry image"),
+            base,
+            body.len() as u16
+        ) == body
+    );
     let symbols = fs::read_to_string("build/bay.map").unwrap();
     let a: Map<'_> = symbols
         .lines()
@@ -106,13 +128,29 @@ fn play(m: &mut Machine) -> u16 {
             (n, base + u16::from_str_radix(v, 16).unwrap())
         })
         .collect();
-    assert!(word(m, 0xfbb6) - word(m, 0xfbb2) < 4800);
-    println!(
-        "title after ~{wait} ms from keyboard playback completion, game end {:04X} arrays+variables {}",
-        word(m, 0xfbb6),
-        word(m, 0xfbb6) - word(m, 0xfbb2)
-    );
+    let workspace = word(m, 0xfbb6) - word(m, 0xfbb2);
+    let loader = fs::metadata("build/DROP.BA").unwrap().len();
+    assert!(loader + u64::from(workspace) < 4096);
+    // The G array ends at the first word boundary after native state.
+    assert!(word(m, 0xfbb6) - a["state_end"] <= 1);
     assert!(base >= word(m, 0xfbb4) && a["state_end"] <= word(m, 0xfbb6));
+    if let Some((model, initial)) = stock_model {
+        let growth = word(m, 0xfbb6) - initial;
+        println!("BASIC allocation growth during play: {growth} bytes");
+        assert!(growth < 4096);
+        let mut reference = boot(model, None);
+        load(&mut reference);
+        assert!(m.dvi().unwrap().framebuffer() == reference.dvi().unwrap().framebuffer());
+        // The subroutine tests use scratch RAM in a disposable stock clone.
+        let mut game = m.clone();
+        tap(&mut game, 64);
+        sync(&mut game, &a);
+        routines(&game, &a);
+        check_tiles(&game, &a);
+        for n in 1..=4 {
+            dispatch(&mut game.clone(), &a, n);
+        }
+    }
     for key in [64, 1, 32, 64] {
         tap(m, key);
         check_board(m, &a);
@@ -204,13 +242,13 @@ fn scenario(model: &str, top: u16, n: u16, ram: bool, refusal: &str) {
     }
     type_line(&mut m, command);
     if refusal.is_empty() {
-        let base = play(&mut m);
+        let base = play(&mut m, None);
         assert!(get(&m, top, 0xe397 - top) == resident);
         assert_eq!(settings(&m), original);
         check_cleanup(&m);
         type_line(&mut m, command);
 
-        assert_eq!(play(&mut m), base);
+        assert_eq!(play(&mut m, None), base);
         println!("M{model} {command} HIMEM {top:04X} base {base:04X}");
     } else {
         advance(&mut m, 22000);
@@ -239,7 +277,7 @@ fn stock(model: &str, image: &str) {
     let top = word(&m, 0xf5f4);
     let initial = word(&m, 0xfbb6);
     type_line(&mut m, "RUN\"1:DROP\"");
-    let base = play(&mut m);
+    let base = play(&mut m, Some((model, initial)));
     assert_eq!(word(&m, 0xfbb6), initial);
     assert_eq!(word(&m, word(&m, 0xf67c)), 0);
     println!("BASIC growth after exit: 0 bytes");
@@ -253,7 +291,18 @@ pub(super) fn run() {
             .nth(3)
             .unwrap_or_else(|| "build/PLAY.DAT".to_owned());
         for model in ["100", "102"] {
-            stock(model, &path);
+            // Older images have different maps. Time them without loading
+            // symbols or comparing code against the current build.
+            let mut m = menu(model, Some(fs::read(&path).unwrap()));
+            enter_basic(&mut m);
+            let initial = word(&m, 0xfbb6);
+            type_line(&mut m, "RUN\"1:DROP\"");
+            wait_for_title(&mut m);
+            println!("M{model} growth {} bytes", word(&m, 0xfbb6) - initial);
+            tap(&mut m, 512);
+            tap(&mut m, 1024);
+            advance(&mut m, 600);
+            assert_eq!(word(&m, 0xfbb6), initial);
         }
         return;
     }
@@ -263,8 +312,9 @@ pub(super) fn run() {
         scenario(model, 0xc000, 1300, false, "");
         scenario(model, 0xbb53, 260, true, "");
     }
-    scenario("100", 0x9c00, 100, false, "");
+    scenario("100", 0xc000, 1295, false, "");
+    scenario("100", 0x9600, 100, false, "");
     scenario("100", 0xc000, 100, false, "CHECK CARGO");
-    scenario("100", 0x9600, 100, false, "LOW RAM");
+    scenario("100", 0x9200, 100, false, "LOW RAM");
     scenario("102", 0xc000, 400, false, "CHECK HOOKS");
 }
