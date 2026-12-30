@@ -1,6 +1,6 @@
 ; Invoked by BASIC with A = destination page, HL = string descriptor.
 ; The stub itself resides in D%(). The loader patches the destination
-; for each 192-character record. All branch operands are word-aligned.
+; for each 194-byte record. All branch operands are word-aligned.
     MOV C,A
     LXI D,0
     MOV B,M
@@ -30,28 +30,33 @@ sumloop:
     POP B
     POP D
     .hex 00
+; Consume at most B encoded bytes. An escape at the end cannot fetch
+; outside the string. The caller checks the sums before running the game.
 pair:
     MOV A,M
     INX H
-    SUI 65
-    CPI 16
+    CPI 237
     .hex 00
-    JZ page
-    RLC
-    RLC
-    RLC
-    RLC
+    JC ordinary
+    RZ
+    CPI 238
+    JNZ page
+    DCR B
+    RZ
+    MOV A,M
+    INX H
+    XRI 128
+ordinary:
+    SUI 97
     .hex 00
-    JMP low
+    JMP savebyte
 page:
-    MOV A,C
-low:
-    ADD M
-    SUI 65
+    SUI 239
+    ADD C
+savebyte:
     STAX D
     INX D
-    INX H
     DCR B
-    DCR B
+    .hex 00
     JNZ pair
     RET

@@ -38,21 +38,25 @@ patches = []
 for pos,width,_,name in refs:
     if name in symbols:
         assert width == 2 and pos % 2 == 0, (pos,name)
-        patches.append(f'D({pos//2})=T+{symbols[name]}')
+        patches.append(pos)
+        stub[pos:pos+2] = symbols[name].to_bytes(2, 'little')
     else:
         stub[pos:pos+width] = int(name).to_bytes(width,'little')
 # D%(1) is the destination in LXI D.
 assert stub[:4]==bytes([0x4f,0x11,0,0])
 size = labels['state_end']+255
-block = 96
+# A damaged record can emit at most one byte per input byte. Even in
+# that case the last write must stay within the pre-board region.
+record_length = 194
+block = 171
 records = (len(body)+block-1)//block
-assert records * block <= labels['desired']
+assert (records-1)*block + record_length <= labels['desired']
 assert size % 2 == 0
 # Declare every scalar before DIM. Adding one later would shift both arrays.
 # The program is already in BASIC memory when the free-space check runs.
 # Pack the exact hook bytes and decoder into one quoted tokenized literal.
 # A constant bias avoids BASIC and file delimiters.
-packed = vectors + hooks + stub
+packed = vectors + hooks + stub + bytes(patches)
 for bias in range(256):
     literal = bytes((v + bias) & 255 for v in packed)
     if not set(literal).intersection([0,10,13,26,34,58,255]):
@@ -60,24 +64,40 @@ for bias in range(256):
 else:
     raise ValueError("No safe byte bias")
 placeholder = "K" * len(literal)
+bootstrap, offsets, operands = bytearray(), {}, []
+asm.assemble(Path('src/unpack.asm').read_text(),bootstrap,offsets,'',operands)
+offsets['payload'] = len(bootstrap)+10
+for pos,width,_,name in operands:
+    # INR H in the bootstrap adds back 256. The adjustment keeps zero
+    # bytes out of the quoted code. Verify both source offsets below.
+    if name in offsets:
+        value = (offsets[name]+8-256) & 65535
+    elif name == 'bias':
+        value = bias
+    elif name == 'count':
+        value = len(patches)
+    elif name == 'length':
+        value = len(stub)
+    else:
+        value = int(name,0)
+    bootstrap[pos:pos+width] = value.to_bytes(width,'little')
+print(len(bootstrap), "setup bytes,", len(stub), "decoder bytes")
+assert not set(bootstrap).intersection([0,10,13,26,34])
 # Keep branches short. NEW must only run on the unsaved disk workspace.
 # F67C is the current BASIC start and F99A the unsaved BASIC slot address.
 lines = [
-    '1 DEFINT A-Z:IF MAXRAM<>58263 OR HIMEM>MAXRAM THEN 20',
-    '2 IF FRE(0)<4800 THEN PRINT "LOW RAM":GOTO 19',
-    '3 P=0:H=0:I=0:V=0:T=0:W=PEEK(-2500):R=PEEK(-2501)',
-    f'4 S$="{placeholder}"',
-    f'5 DIM D({(len(stub)-1)//2}),G({size//2-1}):T=VARPTR(D(0)):P=(VARPTR(G(0))+255)AND -256:FOR I=1 TO {len(literal)}:V=(ASC(MID$(S$,I,1))-{bias})AND 255',
-    # True is -1. Map indices 1..15 to F5F6 and 16..111 to FADA.
-    '6 IF I<112 THEN IF PEEK(I-1334+(I<16)*1237)<>V THEN 20 ELSE 9',
-    '8 POKE T+I-112,V',
-    '9 NEXT:S$="":H=PEEK(VARPTR(P)+1):'+':'.join(patches),
-    f'10 OPEN "1:CARGO.DO" FOR INPUT AS 1:FOR I=0 TO {records-1}:LINE INPUT #1,S$:IF LEN(S$)<>192 THEN 21',
-    '11 IF T<>VARPTR(D(0)) OR P<>((VARPTR(G(0))+255)AND -256) THEN 21',
-    '12 D(1)=P+I*96:CALL T,H,VARPTR(S$):S$="":NEXT:CLOSE 1:IF D(7)<>CHECKSUM THEN 21',
+    f'1 S$="{"J"*len(bootstrap)}"',
+    f'2 S$="{placeholder}"',
+    '3 DEFINT A-Z:X!=PEEK(-2436)+256!*PEEK(-2435):IF MAXRAM<>58263 OR HIMEM>MAXRAM THEN 20',
+    '4 IF FRE(0)<4800 THEN PRINT "LOW RAM":GOTO 19',
+    f'5 P=0:T=0:I=0:W=PEEK(-2500):R=PEEK(-2501):DIM D({(len(stub)-1)//2}),G({size//2-1}):P=(VARPTR(G(0))+255)AND -256:T=VARPTR(D(0)):CALL X!+8,0,T:IF D(0)=0 THEN 20',
+    f'10 OPEN "1:CARGO.DO" FOR INPUT AS 1:FOR I=0 TO {records-1}:LINE INPUT #1,S$:IF LEN(S$)<>{record_length} THEN 21',
+    # D and G are adjacent fixed arrays. A new scalar would slide both.
+    '11 IF T<>VARPTR(D(0)) THEN 21',
+    f'12 D(1)=P+I*{block}:CALL T,PEEK(VARPTR(P)+1),VARPTR(S$):S$="":NEXT:CLOSE 1:IF D(7)<>CHECKSUM THEN 21',
     '13 SCREEN 1:WIDTH 80:CALL P:IF W=40 THEN WIDTH 40',
     '14 IF R=8 THEN SCREEN 0',
-    '19 IF PEEK(-2436)=PEEK(-1638) AND PEEK(-2435)=PEEK(-1637) THEN NEW ELSE CLEAR:END',
+    '19 IF X!=PEEK(-1638)+256!*PEEK(-1637) THEN NEW ELSE CLEAR:END',
     '20 PRINT "CHECK HOOKS":GOTO 19',
     '21 PRINT "CHECK CARGO":GOTO 19',
 ]
@@ -89,15 +109,27 @@ writer = [
     '30 CLOSE 1:PRINT "WRITTEN":END',
 ]
 lo = hi = 0
+rows = []
 for i in range(records):
-    row = ''
-    for j in range(i*block,(i+1)*block):
-        v = body[j] if j<len(body) else 0
-        row += ('Q' if j in pages else chr(65+(v>>4))) + chr(65+(v&15))
-    for byte in row.encode():
+    # Most values rotate into 35..236, safe for quoted Disk BASIC I/O.
+    # 237 ends a row, 238 escapes a literal, 239..254 relocate addresses.
+    row = bytearray()
+    for j in range(i*block, min(len(body), (i+1)*block)):
+        v = body[j]
+        if j in pages:
+            row.append(239 + v)
+        elif (v+62)%256 < 202:
+            row.append(35 + (v+62)%256)
+        else:
+            row.extend([238, ((v+97) & 255) ^ 128])
+    assert len(row) <= record_length, (i,len(row))
+    row.extend([237]*(record_length-len(row)))
+    assert min(row) >= 35 and max(row) <= 254
+    rows.append(row)
+    for byte in row:
         lo = (lo + byte) & 255
         hi = (hi + lo) & 255
-    writer.append(f'{700+i} DATA "{row}"')
+    writer.append(f'{700+i} DATA "'+'K'*record_length+'"')
 checksum = int.from_bytes(bytes([lo,hi]), 'little', signed=True)
 lines = [line.replace('CHECKSUM', str(checksum)) for line in lines]
 # Tokenize compact Model 100 syntax. Quoted text is significant.
@@ -111,8 +143,8 @@ def compact(line):
 lines = list(map(compact, lines))
 for name, program in [('DROP', lines), ('WRITE', writer)]:
     assert max(map(len, program)) < 250
-    # DROP.DO is a template. Only the patched BA goes on the game disk.
-    source = OUT / ('DROP.template.DO' if name == 'DROP' else 'WRITE.DO')
+    # Both DO files are templates. Patch the binary literals after tokenization.
+    source = OUT / ('DROP.template.DO' if name == 'DROP' else 'WRITE.template.DO')
     tokenized = OUT / (name + '.BA')
     source.write_bytes(('\r\n'.join(program)+'\r\n').encode())
     subprocess.run(['node','../VSC-M100-BASIC/packages/cli/dist/main.js','tokenize',
@@ -120,8 +152,18 @@ for name, program in [('DROP', lines), ('WRITE', writer)]:
     data = tokenized.read_bytes()
     if name == 'DROP':
         assert data.count(placeholder.encode()) == 1
-        data = data.replace(placeholder.encode(), literal)
+        assert data.index(b'J'*len(bootstrap))==8
+        assert data.index(placeholder.encode())==offsets['payload']+8
+        data = bytearray(data)
+        data[8:8+len(bootstrap)] = bootstrap
+        start = offsets['payload'] + 8
+        data[start:start+len(literal)] = literal
         assert len(data) + 2 <= 800, "DROP loader exceeded 800 bytes"
+    else:
+        parts = data.split(b'K'*record_length)
+        assert len(parts) == len(rows) + 1
+        data = parts[0] + b''.join(row + part for row, part in zip(rows, parts[1:]))
+        (OUT/'cargo.raw').write_bytes(b''.join(rows))
     tokenized.write_bytes(data + bytes(2))
     print(name, len(data) + 2, 'bytes including final link')
 (OUT/'bay.map').write_text(''.join(f'{k} {v:04x}\n' for k,v in labels.items()))

@@ -64,18 +64,26 @@ fn basic(m: &Machine, mut p: u16) -> Vec<u8> {
 
 fn play(m: &mut Machine) -> u16 {
     let initial_cycles = m.cycles();
-    for _ in 0..250 {
+    // F67A holds the executing BASIC line. Sample the first observed
+    // transitions only, since reading CARGO loops through lines 10-12.
+    let mut last = 0;
+    for tick in 0..2500 {
+        let line = word(m, 0xf67a);
+        if [1, 5, 10, 11, 13].contains(&line) && line > last {
+            println!("line {line} at {} ms", tick * 10);
+            last = line;
+        }
         if text(m).contains("SPACE TO START") {
             break;
         }
-        advance(m, 100);
+        advance(m, 10);
     }
     let wait = (m.cycles() - initial_cycles) * 1000 / u128::from(CPU_CLOCK_HZ);
     advance(m, 300);
     assert!(
         text(m).contains("SPACE TO START"),
-        "{} {:?}",
-        text(m),
+        "{:?} {:?}",
+        (text(m), String::from_utf8_lossy(&get(m, 0xfe00, 320))),
         m.registers()
     );
     let mut body = fs::read("build/bay.bin").unwrap();
@@ -120,15 +128,7 @@ fn play(m: &mut Machine) -> u16 {
 fn scenario(model: &str, top: u16, n: u16, ram: bool, refusal: &str) {
     let mut disk = fs::read("build/PLAY.DAT").unwrap();
     if refusal == "CHECK CARGO" {
-        let source = fs::read_to_string("build/WRITE.DO").unwrap();
-        let first = source
-            .lines()
-            .nth(3)
-            .unwrap()
-            .split('"')
-            .nth(1)
-            .unwrap()
-            .as_bytes();
+        let first = fs::read("build/cargo.raw").unwrap();
         let pos = disk.windows(24).position(|b| b == &first[..24]).unwrap();
         disk[pos + 4] ^= 1;
     }
@@ -233,8 +233,8 @@ fn scenario(model: &str, top: u16, n: u16, ram: bool, refusal: &str) {
     assert!(get(&m, top, 0xe397 - top) == resident);
 }
 
-fn stock(model: &str) {
-    let mut m = menu(model, Some(fs::read("build/PLAY.DAT").unwrap()));
+fn stock(model: &str, image: &str) {
+    let mut m = menu(model, Some(fs::read(image).unwrap()));
     enter_basic(&mut m);
     let top = word(&m, 0xf5f4);
     let initial = word(&m, 0xfbb6);
@@ -248,9 +248,18 @@ fn stock(model: &str) {
 }
 
 pub(super) fn run() {
+    if std::env::args().nth(2).as_deref() == Some("profile") {
+        let path = std::env::args()
+            .nth(3)
+            .unwrap_or_else(|| "build/PLAY.DAT".to_owned());
+        for model in ["100", "102"] {
+            stock(model, &path);
+        }
+        return;
+    }
     disk();
     for model in ["100", "102"] {
-        stock(model);
+        stock(model, "build/PLAY.DAT");
         scenario(model, 0xc000, 1300, false, "");
         scenario(model, 0xbb53, 260, true, "");
     }
